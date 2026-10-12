@@ -41,60 +41,55 @@ df["時段"] = df["snapshot_time"].map(
     lambda t: f"{t:%Y-%m-%d %H:%M:%S}（{星期[t.weekday()]}）"
 )
 
-時段們 = sorted(df["時段"].unique())
-
-# reactive：值改變時，用到它的元件會自動重新執行。
-門檻 = solara.reactive(0)
-時段 = solara.reactive(時段們[0])
-# 選單與資料篩選共用同一個 reactive 狀態。
+# 選單與表格、圖表共用同一個行政區狀態。
 行政區選項 = sorted(df["sarea"].unique())
 行政區 = solara.reactive(行政區選項[0])
 
 
-def 各區空站比例(資料, 門檻值):
-    """計算各區的站數、空站數與空站比例（可借車 <= 門檻值 算空站）。"""
-    資料 = 資料.assign(空站=資料["available_rent_bikes"] <= 門檻值)
-    表 = 資料.groupby("sarea").agg(站數=("sno", "size"), 空站數=("空站", "sum"))
-    表["空站比例"] = (表["空站數"] / 表["站數"]).round(3)
-    return 表.sort_values("空站比例", ascending=False).reset_index()
+def 各時段統計(資料):
+    """以每個快照全部站為分母，保留停用站回報數並分開呈現。"""
+    資料 = 資料.copy()
+    資料["營運車數"] = 資料["available_rent_bikes"].where(資料["營運中"], 0)
+    資料["停用車數"] = 資料["available_rent_bikes"].where(~資料["營運中"], 0)
+    資料["零車"] = 資料["available_rent_bikes"].eq(0)
+    表 = 資料.groupby(["snapshot_time", "時段"]).agg(
+        站數=("sno", "size"),
+        營運站數=("營運中", "sum"),
+        回報可借車總數=("available_rent_bikes", "sum"),
+        營運站回報車數=("營運車數", "sum"),
+        停用站回報車數=("停用車數", "sum"),
+        零車站數=("零車", "sum"),
+    ).reset_index().sort_values("snapshot_time")
+    表["停用站數"] = 表["站數"] - 表["營運站數"]
+    表["零車站比例（含停用）"] = 表["零車站數"] / 表["站數"]
+    return 表
 
 
 @solara.component
 def Page():
-    solara.Title("YouBike 空站觀察")
-    solara.Markdown("# 臺北 YouBike 各區回報車數觀察")
-    solara.Markdown("本階段納入停用站；停用站回報的車數不代表可以實際借用。比例分母包含營運及停用站。")
-
-    # 滑桿預設會撐滿整個頁寬，用 Column 限制最大寬度，比較好操作。
+    solara.Title("YouBike 各時段回報車數")
+    solara.Markdown("# 臺北 YouBike 各時段回報車數")
+    solara.Markdown("納入停用站；回報可借車總數不代表所有車輛都可實際借用。零車站定義為回報可借＝0，比例分母包含營運及停用站。")
     with solara.Column(style={"max-width": "480px"}):
         solara.Select(label="選擇行政區", value=行政區, values=行政區選項)
-        solara.SliderInt("空站門檻：可借車 ≤", value=門檻, min=0, max=5)
-    solara.ToggleButtonsSingle(value=時段, values=時段們)
 
-    當時 = df[(df["時段"] == 時段.value) & (df["sarea"] == 行政區.value)]
-    表 = 各區空站比例(當時, 門檻.value)
-
+    區資料 = df[df["sarea"] == 行政區.value]
+    表 = 各時段統計(區資料)
     圖 = px.bar(
-        表,
-        x="空站比例",
-        y="sarea",
-        orientation="h",
-        title=f"{行政區.value}｜{時段.value}，可借車 ≤ {門檻.value} 算空站（含停用站；依回報車數計算）",
-        labels={"sarea": "", "空站比例": "空站比例"},
+        表, x="時段", y="回報可借車總數",
+        title=f"{行政區.value}｜各快照回報可借車總數（含停用站）",
+        labels={"時段": "來源發布時間（UTC+8，含星期）", "回報可借車總數": "回報可借車總數（輛）"},
+        hover_data=["站數", "營運站回報車數", "停用站回報車數"],
     )
-    # 每區給 30 px 高度，行政區名稱才不會被 Plotly 自動隔行省略；換成區數更多的縣市也適用。
-    圖.update_layout(
-        yaxis={"categoryorder": "total ascending"},
-        xaxis_tickformat=".0%",
-        height=150 + 30 * len(表),
-    )
+    圖.update_layout(height=480, xaxis_type="category", yaxis_rangemode="tozero")
     solara.FigurePlotly(圖)
-
-    solara.DataFrame(表)
-
+    顯示表 = 表.drop(columns="snapshot_time").copy()
+    顯示表["零車站比例（含停用）"] = 顯示表["零車站比例（含停用）"].map(lambda x: f"{x:.2%}")
+    solara.DataFrame(顯示表)
     solara.Markdown(
         "資料來源：臺北市 YouBike 2.0 即時資料（臺北市資料大平臺），"
         "依政府資料開放授權條款第 1 版使用。"
-        f"來源發布時間（UTC+8）：{時段.value}。"
-        "各快照跨日且取樣不均，不能代表固定通勤模式；臺大公館校區另列，不納入十二區比較。"
+        "各快照日期、時間與星期見圖表；時間為來源發布時間（UTC+8），不是取得時間。"
+        "快照跨日且取樣不均，不能代表固定通勤模式；臺大公館校區不納入十二區比較。"
+        "長條間隔是類別排列，不代表相等的時間間隔；不同快照站數可能不同。"
     )
