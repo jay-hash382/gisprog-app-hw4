@@ -51,13 +51,23 @@ license: mit
 
 pd.read_csv放在元件外；切換Select只篩選記憶體資料。檔案變更或伺服器重新載入仍可能重讀，並非永久快取。solara.reactive保存選到的行政區，表格與圖表共用同一份統計結果。
 
+## Render 公開網站
+
+[開啟 YouBike App](https://gisprog-app-hw4.onrender.com)
+
+W5依老師更新版範本改用Render（Docker、Free）。使用者提供的後台截圖顯示服務Live，當時部署commit為799161c（W4功能）；尚未代表W5地圖與手機驗證完成。
+
+設定核對：GitHub repo為jay-hash382/gisprog-app-hw4、分支main、Language為Docker、環境變數PORT設為7860；Dockerfile以非root的user執行，監聽0.0.0.0:7860。Region依作業要求選Singapore。截圖未顯示的設定仍需在Render後台確認。
+
+GitHub授權只選本作業repo。金鑰使用Render Environment Variables，不放入程式、CSV或Git歷史。自動部署是否啟用需在Render確認；推送後查看部署commit及Logs，不以舊的Live狀態代替新版本驗證。
+
 ## 執行
 
 ### GitHub Codespaces
 
 1. 先將本機commit推送到自己的repo，再從Code → Codespaces建立或開啟Codespace；若已有工作修改，先檢查git status再同步。
 2. 範本使用Python 3.12，建立時安裝requirements.txt。
-3. 執行`solara run app.py`，從連接埠分頁開啟8765。
+3. 執行`solara run app.py --no-open`，從連接埠分頁開啟8765。
 4. 選擇行政區，確認四個快照的長條與表格，再保留實際執行截圖。此步仍需在Codespaces完成，不能以本機測試紀錄替代。
 
 ### 本機Windows PowerShell
@@ -89,4 +99,4 @@ py -3.12 -m venv .venv
 
 .gitignore已排除.venv、Python快取、.env、secrets等；提交前仍須看status，不能假設所有敏感檔名都已被涵蓋。
 
-程式碼沿用[MIT License](LICENSE)；資料依上述政府資料開放授權條款使用，不因README頂端的MIT設定而改成MIT。頂端HuggingFace部署設定保留供後續課程使用。
+程式碼沿用[MIT License](LICENSE)；資料依上述政府資料開放授權條款使用，不因README頂端的MIT設定而改成MIT。頂端保留的HuggingFace frontmatter不供Render讀取；本課程W5改用Render部署。
