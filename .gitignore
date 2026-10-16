@@ -1,5 +1,6 @@
 # 金鑰與密碼：絕對不能 commit
 .env
+.env.*
 *.key
 *token*.txt
 secrets/

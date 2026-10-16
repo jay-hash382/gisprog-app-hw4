@@ -1,22 +1,15 @@
----
-title: YouBike 空站觀察
-emoji: 🚲
-colorFrom: blue
-colorTo: green
-sdk: docker
-app_port: 7860
-pinned: false
-license: mit
----
+# 臺北 YouBike 站點地圖｜W5
 
-# 臺北 YouBike 各時段回報車數
+選擇行政區與快照時間，同步查看站點地圖、四級車數分布與站點清單；點擊地圖站點可看站名、回報車數與營運狀態。本頁是歷史快照分析，不提供當下即時借車資訊。
 
-選擇行政區，比較四份個人快照的回報可借車總數，並用表格查看營運與停用站的差異。本頁是歷史快照分析，不提供當下即時借車資訊。
+[開啟 Render 網站](https://gisprog-app-hw4.onrender.com)
 
 ## App 用途與統計定義
 
-- 主圖：選定行政區在各快照的回報可借車總數，包含停用站。
-- 表格：站數、營運站數、停用站數、回報可借車總數、營運站回報車數、停用站回報車數、零車站數與比例。
+- 主地圖、分級長條圖及站點表格：共用選定行政區與時間的資料，包含停用站。
+- 分級：0、1–2、3–9、10 輛以上，依序使用灰、橙、淺藍、深藍；圖例附數字，停用站另以黑色虛線外框及文字標示。配色未做正式色覺障礙使用者測試。
+- 摘要：站數、營運及停用站數、回報車數與停用站回報車數。
+- 補充區保留 W4 的四個快照回報總數比較，明確標示跨時段，與單一快照主圖區分。
 - 零車站：回報可借車數＝0；比例分母是同區同快照全部站，包括停用站。
 - 停用站回報車數不代表可實際借用。營運站回報數也只是來源快照的紀錄，不保證到站仍有車。
 - 僅比較十二行政區；臺大公館校區保留於CSV，但不併入行政區。
@@ -47,17 +40,19 @@ license: mit
 
 ## 欄位與讀檔方式
 
-必要欄位：sno、sarea、act、available_rent_bikes、snapshot_time。sno及act指定字串，act只接受True／False，不用bool("False")或act == "1"。缺值、非法車數、重複快照站號會報錯，不默默刪除或補零。
+必要欄位：sno、sarea、act、available_rent_bikes、snapshot_time、sna、latitude、longitude。sno及act指定字串，act只接受True／False，不用bool("False")或act == "1"。缺值、非法車數、重複快照站號會報錯，不默默刪除或補零。
 
-pd.read_csv放在元件外；切換Select只篩選記憶體資料。檔案變更或伺服器重新載入仍可能重讀，並非永久快取。solara.reactive保存選到的行政區，表格與圖表共用同一份統計結果。
+pd.read_csv放在元件外；切換Select只篩選記憶體資料。檔案變更或伺服器重新載入仍可能重讀，並非永久快取。solara.reactive 保存行政區與時間，地圖、表格與分級圖共用篩選資料。GeoJSON 座標為 [經度, 緯度]。
+
+地圖使用 leafmap.leafmap（ipyleaflet），以 use_memo 每個頁面建立一張地圖，use_effect 在區域或時間改變時替換同一層 GeoJSON 的資料；頁面卸載時清理地圖。停用未使用的控制項，以 ipyleaflet.Map.add 避免 leafmap 0.63.1 額外建立隱藏圖層面板；初始範圍直接計算，避免 fit_bounds 的背景等待。關閉時移除點擊回呼並關閉附屬 widgets。這不等於對所有長期使用情況保證無記憶體洩漏。
 
 ## Render 公開網站
 
 [開啟 YouBike App](https://gisprog-app-hw4.onrender.com)
 
-W5依老師更新版範本改用Render（Docker、Free）。使用者提供的後台截圖顯示服務Live，當時部署commit為799161c（W4功能）；尚未代表W5地圖與手機驗證完成。
+W5 依老師更新版範本使用 Render（Docker、Free）。推送 main 後需核對 Render 的部署 commit，舊版 Live 不代表新版本已上線。
 
-設定核對：GitHub repo為jay-hash382/gisprog-app-hw4、分支main、Language為Docker、環境變數PORT設為7860；Dockerfile以非root的user執行，監聽0.0.0.0:7860。Region依作業要求選Singapore。截圖未顯示的設定仍需在Render後台確認。
+設定核對：GitHub repo為jay-hash382/gisprog-app-hw4、分支main、Language為Docker、環境變數PORT設為7860；Dockerfile以非root的user執行，監聽0.0.0.0:7860。Region依作業要求選Singapore。2026/10/16 使用者已確認 PORT=7860、Singapore 與僅授權此 repo。
 
 GitHub授權只選本作業repo。金鑰使用Render Environment Variables，不放入程式、CSV或Git歷史。自動部署是否啟用需在Render確認；推送後查看部署commit及Logs，不以舊的Live狀態代替新版本驗證。
 
@@ -68,7 +63,7 @@ GitHub授權只選本作業repo。金鑰使用Render Environment Variables，不
 1. 先將本機commit推送到自己的repo，再從Code → Codespaces建立或開啟Codespace；若已有工作修改，先檢查git status再同步。
 2. 範本使用Python 3.12，建立時安裝requirements.txt。
 3. 執行`solara run app.py --no-open`，從連接埠分頁開啟8765。
-4. 選擇行政區，確認四個快照的長條與表格，再保留實際執行截圖。此步仍需在Codespaces完成，不能以本機測試紀錄替代。
+4. 選擇行政區與時間，確認地圖、分級圖、站點表一致，再點擊站點。手機直式應上下排列且不需整頁左右捲動。本次自動化驗證使用本機 Edge；Codespaces 與本人實體手機操作須另外確認。
 
 ### 本機Windows PowerShell
 
@@ -89,14 +84,14 @@ py -3.12 -m venv .venv
 
 ## 套件與驗證
 
-沿用範本固定版本：Solara 1.62.1、pandas 2.3.3、Plotly 5.24.1。沒有新增直接依賴；傳遞依賴未全部鎖定，因此不保證不同安裝日期完全相同。
+Python 3.12；固定直接依賴：Solara 1.62.1、pandas 2.3.3、Plotly 5.24.1、leafmap 0.63.1、ipyleaflet 0.20.0、ipywidgets 8.1.9。傳遞依賴未完全鎖定。Playwright 僅裝在獨立測試環境，不進部署 requirements。
 
-本機以Solara實際元件切換12區，48組快照的表圖與原始車數核對通過。手造營運0、5輛、停用7輛：總數12＝營運5＋停用7，零車比例1/3。匯入及切換過程read_csv呼叫1次。這是本機元件測試，不是瀏覽器截圖或Codespaces執行證據。
+- 元件驗證覆蓋十二區 × 四時段，共 48 組，檢查站號、車數與座標，以及分級邊界 0/1/2/3/9/10。
+- 重複切換大安→中正→大安→北投共 12 次，站點數為 217→138→217→133，每次一個站點 GeoJSON 圖層；CSV 讀取一次。
+- 12 次切換只建立 1 張地圖；頁面關閉後以弱參照檢查地圖存活數為 0。無伺服器元件測試須移除 Solara 已關閉 DummyComm 的除錯紀錄，避免測試本身強引用物件；此結果不能代替瀏覽器與 Render 長時間記憶體監測。
+- 手機樣式使用 ColumnsResponsive、400px 地圖與容器寬度限制，點擊資訊可換行。本機 production 模式實測 360px、390px 與 1280px，頁面未超出螢幕；切換資料同步，3 個不同站點的資訊與 CSV 相符，未記錄前端錯誤。結果及截圖整理於課程 W5 附件；尚不能取代本人實體手機與 Codespaces 驗證。
+- 本機沒有 Docker，容器參數做靜態檢查，真正建置結果以 Render 部署記錄為準。
 
-## Git與授權
+底圖：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。TDX 註冊供 W6 使用，本 App 讀取既有 CSV，不使用或公開 TDX 金鑰。
 
-每階段檢查git status、git diff與git diff --check後提交。未追蹤新檔不會出现在一般git diff；暫存後使用git diff --cached。使用者已明確授權AI代為commit，紀錄不冒稱由學生親自提交。push與GitHub網頁查核另行執行。
-
-.gitignore已排除.venv、Python快取、.env、secrets等；提交前仍須看status，不能假設所有敏感檔名都已被涵蓋。
-
-程式碼沿用[MIT License](LICENSE)；資料依上述政府資料開放授權條款使用，不因README頂端的MIT設定而改成MIT。頂端保留的HuggingFace frontmatter不供Render讀取；本課程W5改用Render部署。
+程式碼沿用 [MIT License](LICENSE)；資料依上述政府資料開放授權條款使用。提交由使用者授權 AI 執行，採逐檔 git add，並保留 .env、.env.*、secrets 與虛擬環境的排除規則。
