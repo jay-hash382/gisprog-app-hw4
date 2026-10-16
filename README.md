@@ -89,7 +89,7 @@ Python 3.12；固定直接依賴：Solara 1.62.1、pandas 2.3.3、Plotly 5.24.1�
 - 元件驗證覆蓋十二區 × 四時段，共 48 組，檢查站號、車數與座標，以及分級邊界 0/1/2/3/9/10。
 - 重複切換大安→中正→大安→北投共 12 次，站點數為 217→138→217→133，每次一個站點 GeoJSON 圖層；CSV 讀取一次。
 - 12 次切換只建立 1 張地圖；頁面關閉後以弱參照檢查地圖存活數為 0。無伺服器元件測試須移除 Solara 已關閉 DummyComm 的除錯紀錄，避免測試本身強引用物件；此結果不能代替瀏覽器與 Render 長時間記憶體監測。
-- 手機樣式使用 ColumnsResponsive、400px 地圖與容器寬度限制，點擊資訊可換行。本機 production 模式實測 360px、390px 與 1280px，頁面未超出螢幕；切換資料同步，3 個不同站點的資訊與 CSV 相符，未記錄前端錯誤。結果及截圖整理於課程 W5 附件；尚不能取代本人實體手機與 Codespaces 驗證。
+- 手機樣式使用 ColumnsResponsive、400px 地圖、容器寬度限制與 chart_width.vue 的 ResizeObserver 回報實際寬度，讓 Plotly 重繪全部四級而非裁切；popup 最小寬度 200px，長站名可換行，點擊資訊可換行。本機 production 模式實測 360px、390px 與 1280px，頁面未超出螢幕；切換資料同步，3 個不同站點的資訊與 CSV 相符，未記錄前端錯誤。結果及截圖整理於課程 W5 附件；尚不能取代本人實體手機與 Codespaces 驗證。
 - 本機沒有 Docker，容器參數做靜態檢查，真正建置結果以 Render 部署記錄為準。
 
 底圖：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。TDX 註冊供 W6 使用，本 App 讀取既有 CSV，不使用或公開 TDX 金鑰。

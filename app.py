@@ -136,7 +136,7 @@ def 建立地圖(資料):
     layer = ipyleaflet.GeoJSON(data=站點GeoJSON(資料), name="本次站點",
         point_style={"radius": 7, "fillOpacity": 0.9}, style_callback=站點樣式)
     info = ipywidgets.HTML(layout=ipywidgets.Layout(width="200px"))
-    popup = ipyleaflet.Popup(child=info, close_button=True, auto_close=True, max_width=220)
+    popup = ipyleaflet.Popup(child=info, close_button=True, auto_close=True, min_width=200, max_width=220)
 
     def 顯示站點(**event):
         feature = event.get("feature")
@@ -209,6 +209,20 @@ def 站點表HTML(資料):
     return '<table class="station-table"><thead><tr><th>站名</th><th>回報車數</th><th>狀態</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
 
 
+@solara.component_vue("chart_width.vue")
+def 圖表容器寬度(width: int = 280, on_width=None):
+    """由瀏覽器回報可用寬度。"""
+    pass
+
+
+@solara.component
+def 自適應長條圖(fig):
+    width, set_width = solara.use_state(280)
+    圖表容器寬度(width=width, on_width=set_width)
+    fig.update_layout(width=width, autosize=False)
+    solara.FigurePlotly(fig, dependencies=[fig, width])
+
+
 @solara.component
 def Page():
     solara.Title("YouBike 站點地圖")
@@ -254,12 +268,12 @@ def Page():
                     labels={"x":"回報車數級別", "y":"站數"}, title="本次快照站點分布")
                 chart.update_layout(autosize=True, height=360, showlegend=False,
                     margin=dict(l=40,r=10,t=50,b=60), yaxis_rangemode="tozero")
-                solara.FigurePlotly(chart)
+                自適應長條圖(chart)
         solara.Markdown("### 本次站點清單（與地圖相同範圍）")
         solara.HTML(tag="div", unsafe_innerHTML=站點表HTML(資料))
         with solara.Details(summary="補充：所選行政區四個快照的回報總數（非單一時段）"):
             across = 各時段統計(df[df.sarea==行政區.value])
             fig = px.bar(across,x="時段",y="回報可借車總數",title="跨時段比較（含停用）")
             fig.update_layout(autosize=True,height=360,margin=dict(l=40,r=10,t=50,b=100),yaxis_rangemode="tozero")
-            solara.FigurePlotly(fig)
+            自適應長條圖(fig)
         solara.Markdown("資料：[臺北市政府交通局 YouBike 2.0](https://data.taipei/dataset/detail?id=c6bc8aed-557d-41d5-bfb1-8da24f78f2fb)，政府資料開放授權條款第1版。底圖：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。時間是來源發布時間（UTC+8）。快照跨日且不等間隔，不能代表固定通勤模式。臺大公館校區不併入行政區。")
