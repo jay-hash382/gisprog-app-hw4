@@ -61,27 +61,33 @@ def _取得token(重新取得=False):
 
 
 def _呼叫(種類, 縣市, 欄位):
-    """呼叫一次 TDX（種類是 Station 或 Availability），回傳 list。401 時換新 token 再試一次，其他錯誤直接丟出。"""
-    for 第幾次 in range(2):
-        r = requests.get(
-            f"{API_BASE}/{種類}/City/{縣市}",
-            headers={"authorization": f"Bearer {_取得token(重新取得=第幾次 > 0)}", "Accept-Encoding": "gzip"},
-            params={"$format": "JSON", "$select": 欄位},
-            timeout=30,
-        )
-        紀錄 = {
-            "時間": datetime.now(TW).strftime("%m-%d %H:%M:%S"),
-            "種類": 種類,
-            "縣市": 縣市,
-            "狀態碼": r.status_code,
-            "gzip_KB": round(int(r.headers.get("Content-Length", 0)) / 1024, 1),  # 扣點以 gzip 後的量計算
-        }
-        呼叫紀錄.append(紀錄)
-        print("TDX 呼叫", 紀錄, flush=True)  # 印在終端機與 Render 的 Logs，方便核對次數
-        if r.status_code == 401 and 第幾次 == 0:
-            continue  # token 失效：換新的再試一次
-        r.raise_for_status()
-        return r.json()
+    """每次嘗試皆記錄；不印金鑰與回應內容。401 只重試一次。"""
+    for attempt in range(2):
+        token = _取得token(重新取得=attempt > 0)
+        record = {"時間": datetime.now(TW).isoformat(), "種類": 種類,
+                  "縣市": 縣市, "狀態碼": None, "gzip_KB": None}
+        try:
+            with requests.get(f"{API_BASE}/{種類}/City/{縣市}",
+                    headers={"authorization": f"Bearer {token}", "Accept-Encoding": "gzip"},
+                    params={"$format": "JSON", "$select": 欄位}, timeout=(10, 30), stream=True) as r:
+                record["狀態碼"] = r.status_code
+                wire = r.raw.read(decode_content=False)
+                record["傳輸bytes"] = len(wire)
+                record["gzip_KB"] = round(len(wire) / 1024, 3)
+                if r.status_code == 401 and attempt == 0:
+                    continue
+                r.raise_for_status()
+                body = gzip.decompress(wire) if r.headers.get("Content-Encoding", "").lower() == "gzip" else wire
+                data = json.loads(body)
+                if not isinstance(data, list) or not data:
+                    raise ValueError("站點回應為空或格式異常")
+                return data
+        except Exception as e:
+            record["錯誤類型"] = type(e).__name__
+            raise
+        finally:
+            呼叫紀錄.append(record)
+            print("TDX 呼叫", record, flush=True)
 
 
 def _讀快照(種類, 縣市):
@@ -122,17 +128,23 @@ def _整理即時(資料):
         }
     )
     表[["ServiceStatus", "可借車", "可還空位"]] = 表[["ServiceStatus", "可借車", "可還空位"]].astype("Int64")
-    表["UpdateTime"] = pd.to_datetime(表["UpdateTime"]).dt.tz_convert(TW)
+    表["UpdateTime"] = pd.to_datetime(表["UpdateTime"], utc=True, errors="raise").dt.tz_convert(TW)
     return 表
 
 
 def 判斷狀態(表):
-    """依 ServiceStatus 與車數分成四類。順序很重要：先看是否營運，再看空車，最後看滿站。"""
-    狀態 = pd.Series("正常", index=表.index)
-    狀態[表["可還空位"].fillna(1) == 0] = "滿站"  # 沒有可還空位資料的縣市，不會被判成滿站
-    狀態[表["可借車"].fillna(0) == 0] = "空車"  # Moovo 可借車為 0 時欄位不存在，所以空值當 0
-    狀態[表["ServiceStatus"].fillna(-1) != 1] = "暫停營運"  # 0 停止營運、2 暫停營運
-    return 狀態
+    """臺北缺值不補零；0／2 為停用，其他未知狀態另列。"""
+    rent, ret = 表["可借車"], 表["可還空位"]
+    valid = rent.notna() & ret.notna() & rent.ge(0) & ret.ge(0)
+    valid &= rent.mod(1).eq(0) & ret.mod(1).eq(0)
+    active = 表["ServiceStatus"].eq(1).fillna(False)
+    state = pd.Series("資料不足", index=表.index)
+    state[active & valid] = "正常"
+    state[active & valid & ret.eq(0)] = "滿站"
+    state[active & valid & rent.eq(0)] = "空車"
+    state[active & valid & rent.eq(0) & ret.eq(0)] = "空車且滿站"
+    state[表["ServiceStatus"].isin([0, 2])] = "暫停營運"
+    return state
 
 
 def _錯誤說明(e):
@@ -150,65 +162,67 @@ def _錯誤說明(e):
 
 
 def _更新站點(快取, 縣市, 現在):
-    """站點資料超過 24 小時才重抓；抓不到就沿用舊的，連舊的都沒有就讀快照。"""
-    if "站點" in 快取 and 現在 - 快取["站點時間"] < timedelta(hours=站點快取小時):
+    if 現在 < 快取.get("站點下次更新", 現在):
         return
     try:
-        快取["站點"] = _整理站點(_呼叫("Station", 縣市, 站點欄位))
+        table = _整理站點(_呼叫("Station", 縣市, 站點欄位))
+        if table["StationUID"].isna().any() or table["StationUID"].duplicated().any():
+            raise ValueError("站點代碼缺值或重複")
+        快取["站點"] = table
+        快取["站點錯誤"] = None
+        快取["站點來源"] = "API"
+        快取["站點下次更新"] = 現在 + timedelta(hours=站點快取小時)
     except Exception as e:
-        print("站點資料取得失敗：", repr(e), flush=True)
-        if "站點" in 快取:
-            return
-        快取["站點"] = _整理站點(_讀快照("Station", 縣市))
-    快取["站點時間"] = 現在
+        快取["站點錯誤"] = "站點資料更新失敗：" + _錯誤說明(e)
+        快取["站點下次更新"] = 現在 + timedelta(minutes=失敗後等幾分鐘)
+        if "站點" not in 快取:
+            快取["站點"] = _整理站點(_讀快照("Station", 縣市))
+            快取["站點來源"] = "內附快照"
 
 
 def _更新即時(快取, 縣市, 現在):
-    """到了下次更新時間才呼叫 API。成功就換掉舊資料；失敗就保留上一次成功的資料，並記下錯誤。"""
     if 現在 < 快取.get("下次更新", 現在):
         return
     try:
-        快取["即時"] = _整理即時(_呼叫("Availability", 縣市, 即時欄位))
-        快取["抓取時間"] = 現在
-        快取["錯誤"] = None
-        快取["下次更新"] = 現在 + timedelta(minutes=快取分鐘)
+        table = _整理即時(_呼叫("Availability", 縣市, 即時欄位))
+        if table["StationUID"].isna().any() or table["StationUID"].duplicated().any():
+            raise ValueError("即時代碼缺值或重複")
+        if table["UpdateTime"].isna().any():
+            raise ValueError("來源更新時間缺值")
+        快取.update(即時=table, 抓取時間=現在, 錯誤=None,
+                     下次更新=現在+timedelta(minutes=快取分鐘))
     except Exception as e:
         快取["錯誤"] = f"{現在:%H:%M} 更新失敗：{_錯誤說明(e)}"
-        快取["下次更新"] = 現在 + timedelta(minutes=失敗後等幾分鐘)
-        print(快取["錯誤"], repr(e), flush=True)  # 完整的錯誤只印在 Logs，畫面上顯示看得懂的原因
-        if "即時" not in 快取:  # 剛啟動就失敗，手上沒有任何資料：先顯示快照，並清楚標示
+        快取["下次更新"] = 現在+timedelta(minutes=失敗後等幾分鐘)
+        print(快取["錯誤"], flush=True)
+        if "即時" not in 快取:
             快取["即時"] = _整理即時(_讀快照("Availability", 縣市))
             快取["抓取時間"] = None
 
 
 def 取得即時資料(縣市):
-    """回傳一個 dict：合併好的站點表與資料時間等資訊。快取還沒過期就直接回傳，不會呼叫 API。"""
+    """單一伺服器程序共用快取與鎖；無使用者呼叫時不自行輪詢。"""
     with _鎖:
-        快取 = _快取.setdefault(縣市, {})
-        現在 = datetime.now(TW)
+        cache = _快取.setdefault(縣市, {})
+        now = datetime.now(TW)
         if 即時模式:
-            _更新站點(快取, 縣市, 現在)
-            _更新即時(快取, 縣市, 現在)
-        elif "即時" not in 快取:  # 開發模式：只讀一次快照，之後都用記憶體裡的
-            快取["站點"] = _整理站點(_讀快照("Station", 縣市))
-            快取["即時"] = _整理即時(_讀快照("Availability", 縣市))
-            快取["抓取時間"] = None
-            快取["錯誤"] = None
-        即時, 站點 = 快取["即時"], 快取["站點"]
-        錯誤 = 快取.get("錯誤")
-        抓取時間 = 快取.get("抓取時間")
-        下次更新 = 快取.get("下次更新") if 即時模式 else None
-
-    表 = 即時.merge(站點, on="StationUID", how="left", indicator=True)
-    沒有座標 = int((表["_merge"] == "left_only").sum())  # 即時資料有、站點資料沒有：新設站或代碼不一致
-    表 = 表[表["_merge"] == "both"].drop(columns="_merge").reset_index(drop=True)
-    表["狀態"] = 判斷狀態(表)
-    return {
-        "表": 表,
-        "資料時間": 即時["UpdateTime"].max(),  # TDX 平臺的更新時間（不是我們抓取的時間）
-        "抓取時間": 抓取時間,  # None 表示目前顯示的是快照
-        "下次更新": 下次更新,
-        "錯誤": 錯誤,
-        "沒有座標": 沒有座標,
-        "呼叫次數": len(呼叫紀錄),
-    }
+            _更新站點(cache, 縣市, now)
+            _更新即時(cache, 縣市, now)
+        elif "即時" not in cache:
+            cache.update(站點=_整理站點(_讀快照("Station", 縣市)),
+                         即時=_整理即時(_讀快照("Availability", 縣市)),
+                         抓取時間=None, 錯誤=None, 站點錯誤=None, 站點來源="內附快照")
+        表 = cache["即時"].merge(cache["站點"], on="StationUID", how="left",
+                              indicator=True, validate="one_to_one")
+        表["有座標"] = (pd.to_numeric(表["緯度"], errors="coerce").between(-90,90)
+                         & pd.to_numeric(表["經度"], errors="coerce").between(-180,180))
+        表["站名"] = 表["站名"].fillna(表["StationUID"])
+        表["狀態"] = 判斷狀態(表)
+        return {"表":表.drop(columns="_merge"),
+                "資料時間":表["UpdateTime"].max(), "最早資料時間":表["UpdateTime"].min(),
+                "抓取時間":cache.get("抓取時間"),
+                "下次更新":cache.get("下次更新") if 即時模式 else None,
+                "站點下次更新":cache.get("站點下次更新"),
+                "錯誤":cache.get("錯誤"), "站點錯誤":cache.get("站點錯誤"),
+                "站點來源":cache.get("站點來源"),
+                "沒有座標":int((~表["有座標"]).sum()), "呼叫次數":len(呼叫紀錄)}

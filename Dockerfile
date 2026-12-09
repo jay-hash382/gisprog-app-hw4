@@ -15,5 +15,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY --chown=user . .
 
 # 使用 7860 埠：Render 的環境變數 PORT 要設成 7860
+# 關閉分頁後最多保留工作階段 2 分鐘，避免斷線頁面長期觸發更新。
+ENV SOLARA_KERNEL_CULL_TIMEOUT=2m
 EXPOSE 7860
 CMD ["solara", "run", "app.py", "--host=0.0.0.0", "--port=7860", "--production"]

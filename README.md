@@ -1,97 +1,83 @@
-# 臺北 YouBike 站點地圖｜W5
+# 臺北 YouBike 即時監控 W12
 
-選擇行政區與快照時間，同步查看站點地圖、四級車數分布與站點清單；點擊地圖站點可看站名、回報車數與營運狀態。本頁是歷史快照分析，不提供當下即時借車資訊。
+我把自己的 W5 站點地圖改成讀 TDX，保留行政區選單、四級車數分布、站點清單，以及摺疊的歷史快照比較。這次希望使用者不只看到車數，也能知道資料有多舊、站點是否營運，以及更新有沒有失敗。
 
-[開啟 Render 網站](https://gisprog-app-hw4.onrender.com)
+[開啟 Render App](https://gisprog-app-hw4.onrender.com)｜[GitHub commits](https://github.com/jay-hash382/gisprog-app-hw4/commits/main)
 
-## App 用途與統計定義
+## 怎麼看這個 App
 
-- 主地圖、分級長條圖及站點表格：共用選定行政區與時間的資料，包含停用站。
-- 分級：0、1–2、3–9、10 輛以上，依序使用灰、橙、淺藍、深藍；圖例附數字，停用站另以黑色虛線外框及文字標示。配色未做正式色覺障礙使用者測試。
-- 摘要：站數、營運及停用站數、回報車數與停用站回報車數。
-- 補充區保留 W4 的四個快照回報總數比較，明確標示跨時段，與單一快照主圖區分。
-- 零車站：回報可借車數＝0；比例分母是同區同快照全部站，包括停用站。
-- 停用站回報車數不代表可實際借用。營運站回報數也只是來源快照的紀錄，不保證到站仍有車。
-- 僅比較十二行政區；臺大公館校區保留於CSV，但不併入行政區。
-- 長條按來源發布時間排序，等距排列不代表取樣間隔相同。跨日、少量快照不能證明固定通勤模式，總數差異也可能與站數不同有關。
+主畫面依所選行政區顯示空車、滿站、停用及資料不足站數。空車指正常營運且可借為 0；滿站指正常營運且可還為 0。兩個比例各自以正常營運、該欄數字有效的站為分母。兩者都為 0 時會同時計入兩個指標；缺值不補零，停用回報數也不代表能借還。
 
-## 資料、來源與授權
+地圖採橘色實心大點、藍色粗空心圈、灰色小點與虛線圈區分狀態，另有資料不足與同時空滿的樣式。點開站點能看到文字與數字，不只靠顏色。手機版地圖與長條圖上下排列。這些設計仍不能取代實際色覺障礙使用者測試。
 
-資料提供機關：臺北市政府交通局，2026年「YouBike2.0臺北市公共自行車即時資訊」。
+行政區使用我自己的 W9 站點對照（2026-10-28，共 1,823 站）。後來新增或代碼改變的站可能對不到，先列為「未對照」，保留在全市統計。沒有座標的站不畫點，但仍計入符合條件的統計，畫面會說明數量。
 
-- [官方資料集與欄位說明](https://data.taipei/dataset/detail?id=c6bc8aed-557d-41d5-bfb1-8da24f78f2fb)
-- [官方即時API](https://tcgbusfs.blob.core.windows.net/dotapp/youbike/v2/youbike_immediate.json)
-- [政府資料開放授權條款－第1版](https://data.gov.tw/license)
+W5 的四份歷史快照放在摺疊區，含停用回報數，不能與目前營運站指標直接混用。我保留它是為了能回看原本的觀察；它不是即時 API 的歷史紀錄，也不能代表固定通勤模式。
 
-此開放資料依政府資料開放授權條款進行公眾釋出，使用者遵守條款及顯名要求後得利用。此repo內的CSV是HW3個人快照合併清理的衍生資料，並非官方背書的統計。原始欄位來源如上；另新增snapshot_time、act_original與分析標記，act已轉成True／False。本App採用含停用站範圍，重新由act及sarea篩選，不沿用HW3只算營運站的in_main_analysis標記。
+## 更新、快取與失敗
 
-資料檔：`data/03_youbike_clean_long.csv`，UTF-8 BOM，3,114,548 bytes（約3.11 MB），7,227筆；十二區6,967筆，其中營運6,853筆、停用114筆，校區260筆不進主圖。CSV大小適合本次課程直接入庫，保留來源與授權。範例`data/youbike_sample.csv`仍保留，但App不讀取它。
+畫面時間使用 TDX 的 UpdateTime，另列抓取時間及資料時間範圍。最早資料超過 15 分鐘會提醒使用者注意時效。這只是本站提醒門檻，不是官方的資料失效標準。
 
-### 快照時間（UTC+8）
+我採用 10 分鐘的即時資料快取，站點位置快取 24 小時。同一個伺服器程序的所有頁面共用 tdx.py 的快取與鎖，不能把每人各一份快取當成共用。若部署多個 worker 或 instance，記憶體不會跨程序共用，需要另外設計；目前採單一程序部署。
 
-| 來源發布時間 | 星期 | 實際取得時間 | 原始站數 |
-|---|---|---|---:|
-| 2026-09-24 10:51:52 | 四 | 無metadata，無法確認 | 1803 |
-| 2026-09-30 14:22:52 | 三 | 2026-09-30 14:23:55.548195 | 1808 |
-| 2026-09-30 14:51:52 | 三 | 2026-09-30 14:52:27.343735 | 1808 |
-| 2026-10-01 11:51:52 | 四 | 2026-10-01 11:53:00.511247 | 1808 |
+頁面每 60 秒檢查一次快取，只有過期才請求 TDX，所以「檢查頁面」不是「呼叫 API」。使用者未開啟頁面時，不會由伺服器啟動一個永久輪詢。斷線工作階段可能暫留，Dockerfile 設為 2 分鐘回收，因此關閉最後一個分頁不等於瞬間停止所有活動。
 
-圖表使用snapshot_time，來自srcUpdateTime（來源系統發布時間）。取得時間由課程原始快照metadata查核，不在本repo CSV中；9/24不能憑檔名猜實際取得時間。來源無時區字尾的時間在HW3按臺灣UTC+8解讀。四份時間涵蓋上午接近中午、中午與下午，沒有早高峰或深夜；兩份9/30快照只隔29分鐘。
+API 失敗時保留最後成功資料，並顯示原因和原本的資料時間；若剛啟動就失敗，改讀內附快照，明確顯示「歷史快照，非即時車況」。站點 API 失敗也會提示位置資料沿用來源。失敗冷卻 2 分鐘後才允許下一次嘗試，正常成功的 TTL 仍是 10 分鐘。
 
-## 欄位與讀檔方式
+相較課堂 tdx.py，我調整了臺北缺值分類、未配對站保留、站點更新失敗警告，以及逾時請求的紀錄。沒有把課堂 app.py 直接換縣市作為成品。
 
-必要欄位：sno、sarea、act、available_rent_bikes、snapshot_time、sna、latitude、longitude。sno及act指定字串，act只接受True／False，不用bool("False")或act == "1"。缺值、非法車數、重複快照站號會報錯，不默默刪除或補零。
+## 每月點數估算
 
-pd.read_csv放在元件外；切換Select只篩選記憶體資料。檔案變更或伺服器重新載入仍可能重讀，並非永久快取。solara.reactive 保存行政區與時間，地圖、表格與分級圖共用篩選資料。GeoJSON 座標為 [經度, 緯度]。
+我在 Before AI 原先用每 5 分鐘更新估算，實作時看到 repo 的額度規則要求至少 10 分鐘，所以改用 10 分鐘。原先的估算保留，這裡寫的是實際設計的假設。
 
-地圖使用 leafmap.leafmap（ipyleaflet），以 use_memo 每個頁面建立一張地圖，use_effect 在區域或時間改變時替換同一層 GeoJSON 的資料；頁面卸載時清理地圖。停用未使用的控制項，以 ipyleaflet.Map.add 避免 leafmap 0.63.1 額外建立隱藏圖層面板；初始範圍直接計算，避免 fit_bounds 的背景等待。關閉時移除點擊回呼並關閉附屬 widgets。這不等於對所有長期使用情況保證無記憶體洩漏。
+我先假設每天合計有人看 2 小時，一個月 30 天，基本即時請求是 2 × 60 ÷ 10 × 30＝360 次。再假設每天喚醒一次，保守額外預留一次即時請求，共 390 次；站點資料每次喚醒抓一次，共 30 次。喚醒可能已包含在那兩小時內，這份估算刻意留一點餘裕；若一天醒很多次，還要往上加。
 
-## Render 公開網站
+傳輸量先參考 repo 的壓縮快照檔：即時資料 21,928 bytes，站點資料 78,179 bytes。這是 gzip 檔案大小，不是本次 live 網路實測；API 使用 $select，壓縮方式與資料變化都可能讓傳輸量不同，部署後還要核對。
 
-[開啟 YouBike App](https://gisprog-app-hw4.onrender.com)
+| 類型 | 每月次數 | 每次參考量 | 月傳輸量 MiB | 課堂公式估算點數 |
+|---|---:|---:|---:|---:|
+| 即時車位 | 390 | 21,928 bytes | 8.156 | 0.3144 |
+| 站點位置 | 30 | 78,179 bytes | 2.237 | 0.0349 |
+| 合計 | 420 | — | 10.392 | 約 0.3493 |
 
-W5 依老師更新版範本使用 Render（Docker、Free）。推送 main 後需核對 Render 的部署 commit，舊版 Live 不代表新版本已上線。
+公式是「次數 ÷ 1,500 ＋資料量 ÷ 150」。本表沿課堂以 1,024² bytes 換算 MiB；若用十進位 MB，合計約 0.35265 點。兩種單位不能混用，會員中心才是實際扣點依據。此估算沒有包含測試、401 重試、持續失敗或額外重啟。
 
-設定核對：GitHub repo為jay-hash382/gisprog-app-hw4、分支main、Language為Docker、環境變數PORT設為7860；Dockerfile以非root的user執行，監聽0.0.0.0:7860。Region依作業要求選Singapore。2026/10/16 使用者已確認 PORT=7860、Singapore 與僅授權此 repo。
+30 人同時開啟時不應直接乘 30，因為共用快取；但要用並行測試及多分頁實測確認。開發環境、Render 或其他 notebook 若用同一金鑰，額度和限流還是一起算。
 
-GitHub授權只選本作業repo。金鑰使用Render Environment Variables，不放入程式、CSV或Git歷史。自動部署是否啟用需在Render確認；推送後查看部署commit及Logs，不以舊的Live狀態代替新版本驗證。
+### 實際用量核對
 
-## 執行
+部署後隔天，我會到 TDX「資料服務 → 使用統計」保留日期、API 服務名稱、次數、傳輸量、點數與截圖，再與以上假設比較。本週 live 部署用量尚待取得，不能拿 W10 的 13 次或本機離線測試當成這次實際用量。頁尾只計本程序啟動後的資料 API 嘗試，含 HTTP 失敗與逾時、不含 token 認證；重啟會歸零，不能當作整月帳單。
 
-### GitHub Codespaces
+## 開發與部署
 
-1. 先將本機commit推送到自己的repo，再從Code → Codespaces建立或開啟Codespace；若已有工作修改，先檢查git status再同步。
-2. 範本使用Python 3.12，建立時安裝requirements.txt。
-3. 執行`solara run app.py --no-open`，從連接埠分頁開啟8765。
-4. 選擇行政區與時間，確認地圖、分級圖、站點表一致，再點擊站點。手機直式應上下排列且不需整頁左右捲動。本次自動化驗證使用本機 Edge；Codespaces 與本人實體手機操作須另外確認。
+開發模式不設定 TDX_MODE=live，直接執行：
 
-### 本機Windows PowerShell
-
-在repo資料夾首次建立環境：
-
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -X utf8 -m pip install -r requirements.txt
+```bash
+pip install -r requirements.txt
+solara run app.py --no-open
 ```
 
-啟動（既有環境不必重建）：
+使用內附臺北快照，不消耗 TDX 額度。測試時執行 `python test_w12.py`，HTTP 呼叫會被替換成模擬回應。
 
-```powershell
-.\.venv\Scripts\solara.exe run app.py
-```
+Render 使用 Docker，環境變數設定 PORT=7860、TDX_MODE=live、TDX_CLIENT_ID、TDX_CLIENT_SECRET。金鑰只在平台的環境變數輸入，不寫入程式、文件、測試檔或 Git。Docker 使用非 root 帳號，並設定 SOLARA_KERNEL_CULL_TIMEOUT=2m。
 
-開啟終端機提供的本機網址。UTF-8模式用來避免pip以CP950誤讀中文註解。
+先在 Codespaces 設好 secrets，短暫以 `TDX_MODE=live solara run app.py --no-open` 驗證成功畫面，記下次數後停止。接著可用 `TDX_MODE=live TDX_CLIENT_SECRET=wrong solara run app.py --no-open` 測試認證失敗；測試完停止並恢復原設定，不要用錯誤金鑰長時間重試。開新程序可避免舊 token 快取掩蓋這項測試。
 
-## 套件與驗證
+在已設定 Codespaces secrets 的終端機執行 `python check_secret_history.py`，會以金鑰完整值檢查目前可提交檔案，並以前 8 碼搜尋 Git 歷史，只印命中數與 commit，不印金鑰或 patch。若未載入 secrets，程式會說尚無法查核，不能當作通過。
 
-Python 3.12；固定直接依賴：Solara 1.62.1、pandas 2.3.3、Plotly 5.24.1、leafmap 0.63.1、ipyleaflet 0.20.0、ipywidgets 8.1.9。傳遞依賴未完全鎖定。Playwright 僅裝在獨立測試環境，不進部署 requirements。
+推送後需確認 Render 實際部署的是哪個 commit，舊版顯示 Live 不代表新版已完成。繳交使用最新 commit 的獨立網址，以及上方 Render 網址。
 
-- 元件驗證覆蓋十二區 × 四時段，共 48 組，檢查站號、車數與座標，以及分級邊界 0/1/2/3/9/10。
-- 重複切換大安→中正→大安→北投共 12 次，站點數為 217→138→217→133，每次一個站點 GeoJSON 圖層；CSV 讀取一次。
-- 12 次切換只建立 1 張地圖；頁面關閉後以弱參照檢查地圖存活數為 0。無伺服器元件測試須移除 Solara 已關閉 DummyComm 的除錯紀錄，避免測試本身強引用物件；此結果不能代替瀏覽器與 Render 長時間記憶體監測。
-- 手機樣式使用 ColumnsResponsive、400px 地圖、容器寬度限制與 chart_width.vue 的 ResizeObserver 回報實際寬度，讓 Plotly 重繪全部四級而非裁切；popup 最小寬度 200px，長站名可換行，點擊資訊可換行。本機 production 模式實測 360px、390px 與 1280px，頁面未超出螢幕；切換資料同步，3 個不同站點的資訊與 CSV 相符，未記錄前端錯誤。結果及截圖整理於課程 W5 附件；尚不能取代本人實體手機與 Codespaces 驗證。
-- 本機沒有 Docker，容器參數做靜態檢查，真正建置結果以 Render 部署記錄為準。
+## 目前驗證結果
 
-底圖：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。TDX 註冊供 W6 使用，本 App 讀取既有 CSV，不使用或公開 TDX 金鑰。
+2026-12-09 的本機離線測試共 8 項通過，包含 30 個並行讀取共用快取、失敗保留舊資料、缺值分類、未配對站保留及地圖更新不累加。這些是模擬測試，不代表已向 TDX 發出 30 次請求。
 
-程式碼沿用 [MIT License](LICENSE)；資料依上述政府資料開放授權條款使用。提交由使用者授權 AI 執行，採逐檔 git add，並保留 .env、.env.*、secrets 與虛擬環境的排除規則。
+Edge 瀏覽器測試中，390px 與 1280px 的頁面都沒有橫向溢出；手機切到大安區後能點開站點資訊，關閉後也能重開。離線模擬 HTTP 401 時，畫面會顯示失敗原因及「歷史快照，非即時車況」。真實金鑰驗證、Render 最新版本與部署後用量，仍須另外留存證據，不能用離線測試代替。
+
+## 資料與授權
+
+- 即時資料：[TDX 公共自行車資料](https://tdx.transportdata.tw/)，政府資料開放授權條款第 1 版。
+- 開發快照：老師 W12 範例附的臺北站點與即時資料，實際日期由檔內 UpdateTime 顯示，不冒充目前車況。
+- 行政區對照：本人 W9 `09_taipei_terrain.gpkg` 衍生的 `district_lookup.json`。
+- 歷史資料：本人 HW3 的 `data/03_youbike_clean_long.csv`，來源為臺北市政府交通局 YouBike 2.0。原檔保留，沒有改寫。
+- 底圖：臺灣通用電子地圖，© 內政部國土測繪中心。
+- 程式碼沿用 [MIT License](LICENSE)。

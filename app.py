@@ -5,6 +5,10 @@
 
 from pathlib import Path
 import math
+import json
+import threading
+from datetime import datetime
+import tdx
 
 import pandas as pd
 import plotly.express as px
@@ -54,7 +58,7 @@ df["時段"] = df["snapshot_time"].map(
 
 # 選單與表格、圖表共用同一個行政區狀態。
 行政區選項 = sorted(df["sarea"].unique())
-行政區 = solara.reactive(行政區選項[0])
+
 
 
 def 各時段統計(資料):
@@ -77,7 +81,7 @@ def 各時段統計(資料):
 
 
 時段選項 = sorted(df["時段"].unique())
-時段 = solara.reactive(時段選項[-1])
+
 分級名稱 = ["0 輛", "1–2 輛", "3–9 輛", "10 輛以上"]
 分級顏色 = ["#777777", "#E69F00", "#56B4E9", "#0072B2"]
 
@@ -96,26 +100,39 @@ def 篩選站點(區, 時):
     return df[(df["sarea"] == 區) & (df["時段"] == 時)].copy()
 
 
+狀態樣式 = {
+    "空車": {"radius":8,"fillColor":"#D55E00","fillOpacity":0.95,"color":"#222","weight":1},
+    "滿站": {"radius":8,"fillColor":"#fff","fillOpacity":0.7,"color":"#0072B2","weight":3},
+    "暫停營運": {"radius":6,"fillColor":"#fff","fillOpacity":0,"color":"#333","weight":2,"dashArray":"3 3"},
+    "正常": {"radius":4,"fillColor":"#777","fillOpacity":0.8,"color":"#fff","weight":1},
+    "資料不足": {"radius":6,"fillColor":"#CC79A7","fillOpacity":0.5,"color":"#222","weight":2,"dashArray":"1 3"},
+    "空車且滿站": {"radius":9,"fillColor":"#D55E00","fillOpacity":0.9,"color":"#0072B2","weight":3},
+}
+
+
+def 顯示值(value):
+    return "未知" if pd.isna(value) else str(int(value))
+
+
 def 站點GeoJSON(資料):
-    features = []
-    for row in 資料.to_dict("records"):
-        features.append({"type": "Feature", "id": row["sno"],
-            "geometry": {"type": "Point", "coordinates": [float(row["longitude"]), float(row["latitude"])]},
-            "properties": {"站名": row["sna"], "回報可借": int(row["available_rent_bikes"]),
-                "營運中": bool(row["營運中"]), "分級": 車數級別(row["available_rent_bikes"])}})
-    return {"type": "FeatureCollection", "features": features}
+    features=[]
+    for row in 資料.loc[資料["有座標"]].to_dict("records"):
+        features.append({"type":"Feature","id":row["StationUID"],
+            "geometry":{"type":"Point","coordinates":[float(row["longitude"]),float(row["latitude"])]},
+            "properties":{"站名":row["sna"],"狀態":row["狀態"],
+                          "回報可借":顯示值(row["可借車"]),"可還空位":顯示值(row["可還空位"]),
+                          "行政區":row["sarea"],"資料時間":時間文字(row["UpdateTime"])}})
+    return {"type":"FeatureCollection","features":features}
 
 
 def 站點樣式(feature):
-    props = feature["properties"]
-    return {"fillColor": 分級顏色[props["分級"]], "fillOpacity": 0.9,
-            "color": "#111111" if not props["營運中"] else "#ffffff",
-            "weight": 3 if not props["營運中"] else 1,
-            "dashArray": "3 2" if not props["營運中"] else ""}
+    return 狀態樣式[feature["properties"]["狀態"]]
 
 
 def 地圖範圍(資料):
     # 以最窄手機的可用尺寸計算初始範圍，不建立等待前端回報的 fit_bounds 背景工作。
+    資料=資料.loc[資料["有座標"]]
+    if 資料.empty: return (25.05,121.54),11
     south, north = float(資料.latitude.min()), float(資料.latitude.max())
     west, east = float(資料.longitude.min()), float(資料.longitude.max())
     def 緯度投影(lat):
@@ -129,7 +146,8 @@ def 地圖範圍(資料):
 def 建立地圖(資料):
     center, zoom = 地圖範圍(資料)
     m = leafmap.Map(center=center,
-        zoom=zoom, height="400px", width="100%", draw_control=False,
+        zoom=zoom, height="400px", width="100%",
+        basemap=ipyleaflet.TileLayer(url="https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}", name="臺灣通用電子地圖", attribution="© 內政部國土測繪中心",max_zoom=19), draw_control=False,
         measure_control=False, fullscreen_control=False, toolbar_control=False,
         layers_control=False, attribution_control=False, scale_control=False)
     m.layout.min_width = "0"
@@ -143,8 +161,8 @@ def 建立地圖(資料):
         if not feature:
             return
         props = feature["properties"]
-        狀態 = "營運中" if props["營運中"] else "停用（回報數不表示可借）"
-        info.value = f"<b>{escape(props['站名'])}</b><br>回報可借：{props['回報可借']} 輛<br>{狀態}"
+        狀態 = props["狀態"]
+        info.value = f"<b>{escape(props['站名'])}</b><br>{escape(狀態)}<br>回報可借：{props['回報可借']} 輛<br>可還空位：{props['可還空位']}<br>資料時間：{escape(props['資料時間'])}<br>停用或資料不足時不保證可借還。"
         lon, lat = feature["geometry"]["coordinates"]
         popup.location = (lat, lon)
         if popup not in m.layers:
@@ -163,14 +181,16 @@ def 建立地圖(資料):
     return m
 
 
-def 更新地圖(m, 資料):
+def 更新地圖(m, 資料, 區="全市"):
     # 替換同一層資料，不重複 add；關閉上一站資訊，避免顯示舊篩選內容。
     m.彈出視窗.close_popup()
     m.資訊視窗.value = ""
     m.站點圖層.data = 站點GeoJSON(資料)
-    center, zoom = 地圖範圍(資料)
-    m.center = center
-    m.zoom = zoom
+    if getattr(m,"目前行政區",None) != 區:
+        center, zoom = 地圖範圍(資料)
+        m.center = center
+        m.zoom = zoom
+        m.目前行政區 = 區
 
 
 def 關閉地圖(m):
@@ -202,11 +222,49 @@ def 關閉地圖(m):
 
 
 def 站點表HTML(資料):
-    rows = []
-    for r in 資料.sort_values("sna").to_dict("records"):
-        state = "營運" if r["營運中"] else "停用"
-        rows.append(f"<tr><td>{escape(r['sna'])}</td><td>{r['available_rent_bikes']}</td><td>{state}</td></tr>")
-    return '<table class="station-table"><thead><tr><th>站名</th><th>回報車數</th><th>狀態</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
+    rows=[]
+    for r in 資料.sort_values(["狀態","sna"]).to_dict("records"):
+        rows.append(f"<tr><td>{escape(r['sna'])}<br><small>{escape(r['sarea'])}</small></td>"
+                    f"<td>{顯示值(r['可借車'])}</td><td>{顯示值(r['可還空位'])}</td>"
+                    f"<td>{escape(r['狀態'])}</td></tr>")
+    return '<table class="station-table"><thead><tr><th>站名／行政區</th><th>可借</th><th>可還</th><th>狀態</th></tr></thead><tbody>'+''.join(rows)+'</tbody></table>'
+
+
+行政區對照=json.loads((Path(__file__).parent/"district_lookup.json").read_text(encoding="utf-8"))["對照"]
+
+
+def 時間文字(t):
+    return "未知" if pd.isna(t) else f"{t:%Y-%m-%d %H:%M:%S}"
+
+
+def 即時表(result):
+    table=result["表"].copy()
+    table["sarea"]=table.StationUID.map(行政區對照).fillna("未對照")
+    table["sna"]=table["站名"]
+    table["latitude"]=table["緯度"]
+    table["longitude"]=table["經度"]
+    return table
+
+
+def use_定時檢查(秒數=60):
+    tick,set_tick=solara.use_state(0)
+    def wait(cancel: threading.Event):
+        while not cancel.wait(秒數):
+            set_tick(lambda n:n+1)
+    solara.use_thread(wait,dependencies=[])
+    return tick
+
+
+def 摘要(table):
+    active=table.ServiceStatus.eq(1).fillna(False)
+    rent=pd.to_numeric(table["可借車"],errors="coerce")
+    ret=pd.to_numeric(table["可還空位"],errors="coerce")
+    valid_r=active & rent.notna() & rent.ge(0) & rent.mod(1).eq(0)
+    valid_b=active & ret.notna() & ret.ge(0) & ret.mod(1).eq(0)
+    return {"空車":int((valid_r & rent.eq(0)).sum()),"滿站":int((valid_b & ret.eq(0)).sum()),
+            "借分母":int(valid_r.sum()),"還分母":int(valid_b.sum()),
+            "營運":int(active.sum()),"停用":int(table.ServiceStatus.isin([0,2]).sum()),
+            "不足":int(table["狀態"].eq("資料不足").sum())}
 
 
 @solara.component_vue("chart_width.vue")
@@ -225,7 +283,7 @@ def 自適應長條圖(fig):
 
 @solara.component
 def Page():
-    solara.Title("YouBike 站點地圖")
+    solara.Title("臺北 YouBike 即時監控")
     solara.Style("""
     .v-application {width:100%; max-width:100vw; min-width:0;}
     .solara-content-main, .solara-autorouter-content {width:100%; max-width:100vw; min-width:0;}
@@ -242,38 +300,69 @@ def Page():
     .leaflet-popup-content .widget-html-content {white-space:normal; overflow-wrap:anywhere;}
     @media(max-width:600px) {.w5-page h1 {font-size:24px;} .w5-page .v-row {margin:0;}}
     """)
-    資料 = 篩選站點(行政區.value, 時段.value)
-    m = solara.use_memo(lambda: 建立地圖(資料), [])
-    solara.use_effect(lambda: 更新地圖(m, 資料), [行政區.value, 時段.value])
-    # 每個頁面只建立一張地圖；頁面卸載時釋放 widgets。
-    solara.use_effect(lambda: lambda: 關閉地圖(m), [m])
+    tick=use_定時檢查()
+    result=solara.use_memo(lambda:tdx.取得即時資料("Taipei"),[tick])
+    all_rows=即時表(result)
+    區,set_區=solara.use_state("全市")
+    keyword,set_keyword=solara.use_state("")
+    資料=all_rows if 區=="全市" else all_rows.loc[all_rows.sarea.eq(區)]
+    m=solara.use_memo(lambda:建立地圖(資料),[])
+    solara.use_effect(lambda:更新地圖(m,資料,區),[區,tick])
+    solara.use_effect(lambda:lambda:關閉地圖(m),[m])
     with solara.Column(classes=["w5-page"]):
-        solara.Markdown("# YouBike 站點地圖")
-        solara.Markdown("歷史快照，非即時車況。納入停用站；回報數不代表全部可以借用。")
-        with solara.ColumnsResponsive(default=[12, 12], medium=[6, 6]):
-            solara.Select(label="行政區", value=行政區, values=行政區選項)
-            solara.Select(label="快照時間（UTC+8）", value=時段, values=時段選項)
-        summary = 各時段統計(資料).iloc[0]
-        solara.Markdown(f"**{行政區.value}｜{時段.value}**  \n站點 {len(資料)} 個（營運 {summary['營運站數']}、停用 {summary['停用站數']}）；回報總數 {summary['回報可借車總數']} 輛，其中停用站回報 {summary['停用站回報車數']} 輛。")
-        級別 = 資料["available_rent_bikes"].map(車數級別)
-        counts = [int(級別.eq(i).sum()) for i in range(4)]
-        legend = ' '.join(f'<span style="display:inline-block;margin:4px"><span style="color:{c}">●</span> {label}：{n}站</span>' for c,label,n in zip(分級顏色,分級名稱,counts))
-        solara.HTML(tag="div", unsafe_innerHTML=legend+'<p>黑色虛線外框：停用站。點站點可看站名、回報車數及狀態。</p>')
-        with solara.ColumnsResponsive(default=[12, 12], medium=[7, 5]):
-            with solara.Column(style={"min-width":"0", "isolation":"isolate"}):
+        solara.Markdown("# 臺北 YouBike 即時監控")
+        stamp=時間文字(result["資料時間"])
+        earliest=時間文字(result["最早資料時間"])
+        if result["抓取時間"] is None:
+            solara.Warning(f"歷史快照，非即時車況｜資料時間 {stamp}（UTC+8）。"+
+                           (result["錯誤"] or "開發模式，不呼叫 TDX。"))
+        elif result["錯誤"]:
+            solara.Warning(f"{result['錯誤']}。目前保留上次成功資料，資料時間 {stamp}（UTC+8），不是最新車況。")
+        else:
+            solara.Info(f"TDX 資料時間 {stamp}（UTC+8）；本站取得時間 {時間文字(result['抓取時間'])}。每10分鐘最多更新一次，不是每秒即時。")
+        age=(datetime.now(tdx.TW)-result["最早資料時間"]).total_seconds()/60 if pd.notna(result["最早資料時間"]) else None
+        if age is not None and age>15:
+            solara.Warning(f"最早一筆資料距現在約 {int(age)} 分鐘，請留意時效。")
+        if result["站點錯誤"]:solara.Warning(result["站點錯誤"]+"；位置資料沿用 "+result["站點來源"])
+        next_time=時間文字(result["下次更新"]) if tdx.即時模式 else "開發模式不更新 API"
+        solara.Markdown(f"資料時間範圍：{earliest}～{stamp}。下次可嘗試更新：{next_time}；有人開啟頁面時每60秒檢查快取，實際更新可能稍晚。")
+        solara.Select(label="行政區（W9 對照；新站可能未對照）",value=區,on_value=set_區,
+                      values=["全市"]+行政區們+["未對照"])
+        metrics=摘要(資料)
+        with solara.ColumnsResponsive(default=[12,12,12],medium=[4,4,4]):
+            for label,count,denom in [("空車",metrics["空車"],metrics["借分母"]),("滿站",metrics["滿站"],metrics["還分母"])]:
+                with solara.Card():
+                    ratio=f"{count/denom:.1%}" if denom else "無有效分母"
+                    solara.Markdown(f"**{label}：{count} 站｜{ratio}**\n\n分母：本範圍正常營運且該欄有效的 {denom} 站。")
+            with solara.Card():
+                solara.Markdown(f"**停用：{metrics['停用']} 站**\n\n資料不足 {metrics['不足']} 站；範圍共 {len(資料)} 站。")
+        solara.Markdown("空車＝可借0輛；滿站＝可還0位。兩者同時為0會同時計入兩個指標。停用回報數不表示可實際借還；缺值不當成0。")
+        solara.HTML(tag="div",unsafe_innerHTML='<p>圖例：<b style="color:#D55E00">●</b> 空車（橘色大實心點）；<b style="color:#0072B2">◯</b> 滿站（藍色粗圈）；正常（灰色小點）；暫停營運（虛線空心圈）；資料不足（紫色點線圈）；空車且滿站（橘心藍框）。點站點看文字狀態。</p>')
+        with solara.ColumnsResponsive(default=[12,12],medium=[7,5]):
+            with solara.Column(style={"min-width":"0","isolation":"isolate"}):
                 ipywidgets.Box.element(children=[m])
             with solara.Column(style={"min-width":"0"}):
-                chart = px.bar(x=分級名稱, y=counts, color=分級名稱,
-                    color_discrete_map=dict(zip(分級名稱,分級顏色)),
-                    labels={"x":"回報車數級別", "y":"站數"}, title="本次快照站點分布")
-                chart.update_layout(autosize=True, height=360, showlegend=False,
-                    margin=dict(l=40,r=10,t=50,b=60), yaxis_rangemode="tozero")
+                active=資料.loc[資料.ServiceStatus.eq(1).fillna(False) & 資料["可借車"].notna() & 資料["可借車"].ge(0)]
+                counts=[int(active["可借車"].map(車數級別).eq(i).sum()) for i in range(4)]
+                chart=px.bar(x=分級名稱,y=counts,color=分級名稱,
+                    color_discrete_map=dict(zip(分級名稱,分級顏色)),labels={"x":"可借車數級別","y":"站數"},
+                    title="所選範圍營運站車數分布")
+                chart.update_layout(height=360,showlegend=False,margin=dict(l=40,r=10,t=50,b=60),yaxis_rangemode="tozero")
                 自適應長條圖(chart)
-        solara.Markdown("### 本次站點清單（與地圖相同範圍）")
-        solara.HTML(tag="div", unsafe_innerHTML=站點表HTML(資料))
-        with solara.Details(summary="補充：所選行政區四個快照的回報總數（非單一時段）"):
-            across = 各時段統計(df[df.sarea==行政區.value])
-            fig = px.bar(across,x="時段",y="回報可借車總數",title="跨時段比較（含停用）")
-            fig.update_layout(autosize=True,height=360,margin=dict(l=40,r=10,t=50,b=100),yaxis_rangemode="tozero")
-            自適應長條圖(fig)
-        solara.Markdown("資料：[臺北市政府交通局 YouBike 2.0](https://data.taipei/dataset/detail?id=c6bc8aed-557d-41d5-bfb1-8da24f78f2fb)，政府資料開放授權條款第1版。底圖：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)。時間是來源發布時間（UTC+8）。快照跨日且不等間隔，不能代表固定通勤模式。臺大公館校區不併入行政區。")
+        solara.Markdown("### 本次站點清單")
+        solara.InputText(label="搜尋站名（只篩選下方清單）",value=keyword,on_value=set_keyword)
+        listed=資料.loc[資料.sna.str.contains(keyword,case=False,regex=False,na=False)]
+        solara.Markdown(f"找到 {len(listed)} 站；顯示前100站，可輸入站名縮小範圍。")
+        solara.HTML(tag="div",unsafe_innerHTML=站點表HTML(listed.head(100)))
+        with solara.Details(summary="保留 W5：歷史四個快照比較，非目前車況"):
+            if 區 not in 行政區們:
+                solara.Markdown("請選十二行政區之一查看舊資料；歷史資料沒有全市未對照站。")
+            else:
+                across=各時段統計(df.loc[df.sarea.eq(區)])
+                fig=px.bar(across,x="時段",y="回報可借車總數",title="歷史回報總數（含停用，2026年9月至10月）")
+                fig.update_layout(height=360,margin=dict(l=40,r=10,t=50,b=100))
+                自適應長條圖(fig)
+                solara.Markdown("這些是舊的四份快照，含停用回報數，分母與即時主圖不同；跨日且不等間隔，不代表固定通勤模式。")
+        unknown=int(all_rows.sarea.eq("未對照").sum())
+        solara.Markdown(f"資料來源：[TDX 公共自行車站點與即時車位](https://tdx.transportdata.tw/)，政府資料開放授權條款第1版。底圖：臺灣通用電子地圖 © 內政部國土測繪中心。行政區依本人 W9（2026-10-28）對照，全市 {unknown} 站未對照，仍保留於全市統計。全市 {result['沒有座標']} 站沒有有效座標，保留統計但未畫點。")
+        solara.Markdown(f"本次伺服器啟動後資料 API 請求嘗試：**{result['呼叫次數']} 次**（不含 token 認證；重啟歸零）。畫面回報不保證抵達站點時仍有車位。")
