@@ -44,6 +44,22 @@ class DataTests(unittest.TestCase):
             self.assertIn("逾時",r["錯誤"])
             self.assertEqual(r["抓取時間"],first["抓取時間"])
             pd.testing.assert_frame_equal(r["表"],first["表"])
+    def test_failure_retry_ten_minutes(self):
+        # 用指定時間驗證兩種資料在第 9 分鐘不重試、第 10 分鐘才可重試。
+        for updater, deadline in [(tdx._更新即時,"下次更新"),(tdx._更新站點,"站點下次更新")]:
+            with self.subTest(deadline=deadline):
+                tdx._快取.clear()
+                tdx.取得即時資料("Taipei")
+                cache=tdx._快取["Taipei"]
+                start=datetime.now(tdx.TW)
+                with patch.object(tdx,"_呼叫",side_effect=tdx.requests.Timeout) as request:
+                    updater(cache,"Taipei",start)
+                    self.assertEqual(cache[deadline],start+timedelta(minutes=10))
+                    updater(cache,"Taipei",start+timedelta(minutes=9))
+                    self.assertEqual(request.call_count,1)
+                    updater(cache,"Taipei",start+timedelta(minutes=10))
+                    self.assertEqual(request.call_count,2)
+
     def test_cold_failure(self):
         tdx.即時模式=True
         with patch.object(tdx,"_呼叫",side_effect=tdx.requests.ConnectionError):

@@ -28,7 +28,7 @@ API_BASE = "https://tdx.transportdata.tw/api/basic/v2/Bike"
 即時模式 = os.environ.get("TDX_MODE", "").strip().lower() == "live"
 快取分鐘 = 10  # 即時資料 10 分鐘內抓過就不再呼叫（TDX 每 1 分鐘更新一次，10 分鐘是額度與即時性的取捨）
 站點快取小時 = 24  # 站點位置很少變動，一天抓一次就好
-失敗後等幾分鐘 = 2  # 呼叫失敗後先等 2 分鐘再試，避免每個使用者都去重試、碰到每分鐘 5 次的上限
+失敗後等幾分鐘 = 10  # 失敗時將下次嘗試設為本輪開始後 10 分鐘，減少持續故障時的重試
 
 # $select：只拿 App 用得到的欄位，傳輸量比較小（臺中市即時資料 gzip 後 29.8 KB → 19.1 KB，2026-11-19 實測）
 即時欄位 = "StationUID,ServiceStatus,AvailableRentBikes,AvailableReturnBikes,SrcUpdateTime,UpdateTime"
