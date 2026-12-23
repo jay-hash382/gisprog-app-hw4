@@ -9,6 +9,7 @@ import json
 import threading
 from datetime import datetime
 import tdx
+import history
 
 import pandas as pd
 import plotly.express as px
@@ -282,24 +283,8 @@ def 自適應長條圖(fig):
 
 
 @solara.component
-def Page():
+def 即時頁():
     solara.Title("臺北 YouBike 即時監控")
-    solara.Style("""
-    .v-application {width:100%; max-width:100vw; min-width:0;}
-    .solara-content-main, .solara-autorouter-content {width:100%; max-width:100vw; min-width:0;}
-    .w5-page .v-sheet {min-width:0; max-width:100%;}
-    .w5-page, .w5-page .v-row, .w5-page .v-col, .w5-page .col {min-width:0; max-width:100%;}
-    .w5-page {width:100%; max-width:100vw; padding:8px; box-sizing:border-box;}
-    .w5-page .js-plotly-plot, .w5-page .plot-container, .w5-page .plotly,
-    .w5-page .widget-subarea, .w5-page .widget-box {width:100% !important; max-width:100%; min-width:0;}
-    .station-table {width:100%; table-layout:fixed; border-collapse:collapse; font-size:14px;}
-    .station-table td,.station-table th {padding:8px; border-bottom:1px solid #ddd; overflow-wrap:anywhere; text-align:left;}
-    .station-table th:first-child {width:60%;}
-    .w5-page .v-select__selection {white-space:normal; overflow-wrap:anywhere;}
-    .w5-page .leaflet-container {isolation:isolate;}
-    .leaflet-popup-content .widget-html-content {white-space:normal; overflow-wrap:anywhere;}
-    @media(max-width:600px) {.w5-page h1 {font-size:24px;} .w5-page .v-row {margin:0;}}
-    """)
     tick=use_定時檢查()
     result=solara.use_memo(lambda:tdx.取得即時資料("Taipei"),[tick])
     all_rows=即時表(result)
@@ -344,7 +329,7 @@ def Page():
             with solara.Column(style={"min-width":"0"}):
                 active=資料.loc[資料.ServiceStatus.eq(1).fillna(False) & 資料["可借車"].notna() & 資料["可借車"].ge(0)]
                 counts=[int(active["可借車"].map(車數級別).eq(i).sum()) for i in range(4)]
-                chart=px.bar(x=分級名稱,y=counts,color=分級名稱,
+                chart=px.bar(pattern_shape_sequence=[""], x=分級名稱,y=counts,color=分級名稱,
                     color_discrete_map=dict(zip(分級名稱,分級顏色)),labels={"x":"可借車數級別","y":"站數"},
                     title="所選範圍營運站車數分布")
                 chart.update_layout(height=360,showlegend=False,margin=dict(l=40,r=10,t=50,b=60),yaxis_rangemode="tozero")
@@ -359,10 +344,88 @@ def Page():
                 solara.Markdown("請選十二行政區之一查看舊資料；歷史資料沒有全市未對照站。")
             else:
                 across=各時段統計(df.loc[df.sarea.eq(區)])
-                fig=px.bar(across,x="時段",y="回報可借車總數",title="歷史回報總數（含停用，2026年9月至10月）")
+                fig=px.bar(across, pattern_shape_sequence=[""], x="時段",y="回報可借車總數",title="歷史回報總數（含停用，2026年9月至10月）")
                 fig.update_layout(height=360,margin=dict(l=40,r=10,t=50,b=100))
                 自適應長條圖(fig)
                 solara.Markdown("這些是舊的四份快照，含停用回報數，分母與即時主圖不同；跨日且不等間隔，不代表固定通勤模式。")
         unknown=int(all_rows.sarea.eq("未對照").sum())
         solara.Markdown(f"資料來源：[TDX 公共自行車站點與即時車位](https://tdx.transportdata.tw/)，政府資料開放授權條款第1版。底圖：臺灣通用電子地圖 © 內政部國土測繪中心。行政區依本人 W9（2026-10-28）對照，全市 {unknown} 站未對照，仍保留於全市統計。全市 {result['沒有座標']} 站沒有有效座標，保留統計但未畫點。")
         solara.Markdown(f"本次伺服器啟動後資料 API 請求嘗試：**{result['呼叫次數']} 次**（不含 token 認證；重啟歸零）。畫面回報不保證抵達站點時仍有車位。")
+
+
+@solara.component
+def 歷史頁():
+    區, 選區 = solara.use_state("中山區")
+    比較區, 選比較區 = solara.use_state("中正區")
+    solara.Title("臺北 YouBike 歷史比較")
+    概況 = history.資料概況()
+    清單 = history.鄉鎮清單()
+    with solara.Column(classes=["w5-page"]):
+        solara.Markdown("# 臺北 YouBike 歷史比較")
+        solara.Info(f"歷史快照，不是即時資料、不會自動更新。"
+                    f"{概況['開始']:%Y/%m/%d %H:%M} 至 {概況['結束']:%Y/%m/%d %H:%M}"
+                    f"（臺灣時間）共 {概況['快照數']} 份。")
+        solara.Markdown("### 同一個時段，哪一區比較容易遇到空車？")
+        with solara.ColumnsResponsive(default=[12, 12], medium=[6, 6]):
+            solara.Select(label="想看的行政區", values=清單, value=區, on_value=選區)
+            solara.Select(label="比較行政區", values=清單, value=比較區, on_value=選比較區)
+        左 = history.鄉鎮小時(區)
+        右 = history.鄉鎮小時(比較區)
+        if 左.empty or 右.empty:
+            solara.Warning("查無資料，請重新選擇行政區。")
+            return
+        表 = 左.assign(行政區=區)
+        if 區 != 比較區:
+            表 = pd.concat([表, 右.assign(行政區=比較區)], ignore_index=True)
+            差 = (左.set_index("小時").空車比例 - 右.set_index("小時").空車比例).dropna()
+            if not 差.empty:
+                時 = 差.abs().idxmax()
+                高, 低 = (區, 比較區) if 差[時] >= 0 else (比較區, 區)
+                solara.Markdown(f"**差距最大在 {時:%H} 點**　{高}比{低}高 {abs(差[時])*100:.2f} 個百分點。"
+                                if 差[時] else "兩區在共同時段的空車比例相同。")
+        else:
+            solara.Markdown("兩邊選到同一區，只顯示一次。")
+        表["時段"] = 表.小時.dt.strftime("%H 點")
+        fig = px.bar(表, pattern_shape_sequence=[""], x="時段", y="空車比例", color="行政區", barmode="group",
+                     color_discrete_sequence=["#146B85", "#BB531C"], text_auto=".2%")
+        fig.update_yaxes(tickformat=".0%", rangemode="tozero")
+        fig.update_layout(height=320, legend_orientation="h", margin=dict(l=5,r=5,t=25,b=5))
+        自適應長條圖(fig)
+        行 = ["|行政區|時段|快照數|空車站次／有效站次|空車比例|", "|---|---|---:|---:|---:|"]
+        for r in 表.sort_values("小時", kind="stable").itertuples():
+            行.append(f"|{r.行政區}|{r.時段}|{r.快照數}|{r.空車站次}／{r.站次}|{r.空車比例:.2%}|")
+        solara.Markdown("\n".join(行))
+        solara.Markdown("每站每次快照算一站次。只計營運中且可借車數有效的站，0 輛算空車。"
+                        "各小時取樣次數不同，比例不能直接換算成沒車的分鐘數。")
+        solara.Markdown(f"來源：TDX 臺北市公共自行車即時車位（HW10）及 HW13 站點鄉鎮對照表。"
+                        f"全市 {概況['有效站次']:,} 個有效站次中，有 {概況['未配對站']} 站共 "
+                        f"{概況['未配對站次']} 站次未配到行政區，未列入比較。")
+
+
+@solara.component
+def Page():
+    solara.Style("""
+    .v-application {width:100%; max-width:100vw; min-width:0;}
+    .solara-content-main, .solara-autorouter-content {width:100%; max-width:100vw; min-width:0;}
+    .w5-page .v-sheet {min-width:0; max-width:100%;}
+    .w5-page, .w5-page .v-row, .w5-page .v-col, .w5-page .col {min-width:0; max-width:100%;}
+    .w5-page {width:100%; max-width:100vw; padding:8px; box-sizing:border-box;}
+    .w5-page .js-plotly-plot, .w5-page .plot-container, .w5-page .plotly,
+    .w5-page .widget-subarea, .w5-page .widget-box {width:100% !important; max-width:100%; min-width:0;}
+    .station-table {width:100%; table-layout:fixed; border-collapse:collapse; font-size:14px;}
+    .station-table td,.station-table th {padding:8px; border-bottom:1px solid #ddd; overflow-wrap:anywhere; text-align:left;}
+    .station-table th:first-child {width:60%;}
+    .w5-page .v-select__selection {white-space:normal; overflow-wrap:anywhere;}
+    .w5-page .leaflet-container {isolation:isolate;}
+    .leaflet-popup-content .widget-html-content {white-space:normal; overflow-wrap:anywhere;}
+    @media(max-width:600px) {.w5-page h1 {font-size:24px;} .w5-page .v-row {margin:0;}}
+    """)
+    分頁, 切換 = solara.use_state("即時")
+    with solara.Row():
+        for 名稱 in ["即時", "歷史"]:
+            solara.Button(名稱, color="primary", outlined=分頁 != 名稱,
+                          on_click=lambda 名稱=名稱: 切換(名稱))
+    if 分頁 == "歷史":
+        歷史頁()
+    else:
+        即時頁()
