@@ -10,6 +10,7 @@ import threading
 from datetime import datetime
 import tdx
 import history
+import plan_b
 
 import pandas as pd
 import plotly.express as px
@@ -283,10 +284,10 @@ def 自適應長條圖(fig):
 
 
 @solara.component
-def 即時頁():
+def 即時頁(展示=False):
     solara.Title("臺北 YouBike 即時監控")
     tick=use_定時檢查()
-    result=solara.use_memo(lambda:tdx.取得即時資料("Taipei"),[tick])
+    result=solara.use_memo(lambda:tdx.取得即時資料("Taipei", 展示),[tick, 展示])
     all_rows=即時表(result)
     區,set_區=solara.use_state("全市")
     keyword,set_keyword=solara.use_state("")
@@ -300,7 +301,7 @@ def 即時頁():
         earliest=時間文字(result["最早資料時間"])
         if result["抓取時間"] is None:
             solara.Warning(f"歷史快照，非即時車況｜資料時間 {stamp}（UTC+8）。"+
-                           (result["錯誤"] or "開發模式，不呼叫 TDX。"))
+                           (result["錯誤"] or "快照模式，不呼叫 TDX。"))
         elif result["錯誤"]:
             solara.Warning(f"{result['錯誤']}。目前保留上次成功資料，資料時間 {stamp}（UTC+8），不是最新車況。")
         else:
@@ -403,6 +404,38 @@ def 歷史頁():
 
 
 @solara.component
+def 轉乘頁(展示):
+    solara.Title("轉乘 Plan B｜臺北捷運 × YouBike")
+    起, 選起 = solara.use_state("科技大樓")
+    終, 選終 = solara.use_state("大安森林公園")
+    範圍, 選範圍 = solara.use_state("500 m")
+    tick = use_定時檢查()
+    r = solara.use_memo(lambda: tdx.取得即時資料("Taipei", 展示), [tick, 展示])
+    with solara.Column(classes=["w5-page"]):
+        solara.Markdown("# 轉乘 Plan B")
+        solara.Markdown("下捷運後沒車？選兩個捷運站當地標，先看附近哪裡能借、到站哪裡能還。")
+        時間 = 時間文字(r["資料時間"])
+        if r["抓取時間"] is None:
+            solara.Warning(f"歷史快照 · {時間}（UTC+8）｜非即時車況。"+(r["錯誤"] or "展示時不呼叫 API。"))
+        elif r["錯誤"]:
+            solara.Warning(f"{r['錯誤']}，沿用 {時間}（UTC+8）舊資料。")
+        else:
+            solara.Info(f"TDX 車況 · {時間}（UTC+8）｜每 10 分鐘最多更新一次")
+        if r["站點錯誤"]:
+            solara.Warning(r["站點錯誤"] + "，沿用" + r["站點來源"])
+        with solara.ColumnsResponsive(default=[12,12,12],medium=[5,5,2]):
+            solara.Select(label="下車站", values=list(plan_b.捷運), value=起, on_value=選起)
+            solara.Select(label="目的地附近的捷運站", values=list(plan_b.捷運), value=終, on_value=選終)
+            solara.Select(label="兩端半徑", values=["300 m","500 m","800 m"], value=範圍, on_value=選範圍)
+        if 起 == 終:
+            solara.Info("請選擇不同的起點與目的地。")
+        else:
+            solara.HTML(tag="div",unsafe_innerHTML=plan_b.卡片(r["表"],起,終,int(範圍.split()[0])))
+        solara.Markdown("**使用限制**　兩端直線距離合計最短的可借還組合，不含騎乘距離。捷運站中心不等於出口，未考慮坡度、跨河與道路。車位不保留。外部 Google 地圖另行查詢路線，本頁不提供公車到站預測。")
+        solara.Markdown("來源：TDX 臺北市公共自行車、臺北捷運站點（2026/10/23 課堂快照）。")
+
+
+@solara.component
 def Page():
     solara.Style("""
     .v-application {width:100%; max-width:100vw; min-width:0;}
@@ -420,12 +453,27 @@ def Page():
     .leaflet-popup-content .widget-html-content {white-space:normal; overflow-wrap:anywhere;}
     @media(max-width:600px) {.w5-page h1 {font-size:24px;} .w5-page .v-row {margin:0;}}
     """)
-    分頁, 切換 = solara.use_state("即時")
+    solara.Style("""
+    .pb {background:#eff7f6;color:#153a43;padding:18px;border-radius:16px;overflow-wrap:anywhere}
+    .pb .pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:14px}
+    .pb article {background:white;border-radius:12px;padding:16px;border-top:4px solid #08766b}
+    .pb article+article {border-color:#315ca8}
+    .pb strong {font-size:24px}
+    .pb h3,.pb p {margin:8px 0 14px}
+    .pb small {font-size:14px}
+    .pb a {color:#14579a!important;font-weight:600;text-decoration:underline}
+    """)
+    分頁, 切換 = solara.use_state("轉乘")
+    展示, 選展示 = solara.use_state(not tdx.即時模式)
     with solara.Row():
-        for 名稱 in ["即時", "歷史"]:
+        for 名稱 in ["轉乘", "即時", "歷史"]:
             solara.Button(名稱, color="primary", outlined=分頁 != 名稱,
                           on_click=lambda 名稱=名稱: 切換(名稱))
-    if 分頁 == "歷史":
+    if 分頁 != "歷史" and tdx.即時模式:
+        solara.Checkbox(label="快照展示（停止本頁 API 更新）",value=展示,on_value=選展示)
+    if 分頁 == "轉乘":
+        轉乘頁(展示)
+    elif 分頁 == "歷史":
         歷史頁()
     else:
-        即時頁()
+        即時頁(展示)

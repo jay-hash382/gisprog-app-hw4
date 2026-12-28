@@ -200,12 +200,16 @@ def _更新即時(快取, 縣市, 現在):
             快取["抓取時間"] = None
 
 
-def 取得即時資料(縣市):
+_展示快取 = {}
+
+
+def 取得即時資料(縣市, 強制快照=False):
     """單一伺服器程序共用快取與鎖；無使用者呼叫時不自行輪詢。"""
     with _鎖:
-        cache = _快取.setdefault(縣市, {})
+        使用即時 = 即時模式 and not 強制快照
+        cache = (_展示快取 if 即時模式 and 強制快照 else _快取).setdefault(縣市, {})
         now = datetime.now(TW)
-        if 即時模式:
+        if 使用即時:
             _更新站點(cache, 縣市, now)
             _更新即時(cache, 縣市, now)
         elif "即時" not in cache:
@@ -221,7 +225,7 @@ def 取得即時資料(縣市):
         return {"表":表.drop(columns="_merge"),
                 "資料時間":表["UpdateTime"].max(), "最早資料時間":表["UpdateTime"].min(),
                 "抓取時間":cache.get("抓取時間"),
-                "下次更新":cache.get("下次更新") if 即時模式 else None,
+                "下次更新":cache.get("下次更新") if 使用即時 else None,
                 "站點下次更新":cache.get("站點下次更新"),
                 "錯誤":cache.get("錯誤"), "站點錯誤":cache.get("站點錯誤"),
                 "站點來源":cache.get("站點來源"),
