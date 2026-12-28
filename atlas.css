@@ -1,0 +1,52 @@
+body,.v-application,.v-application .v-main,.v-application .v-sheet,.v-application .v-card,.v-application .v-expansion-panel,.v-application .v-toolbar,.solara-content-main{background:#070c13!important;color:#ebe8df!important}
+.v-application{font-family:"Microsoft JhengHei",sans-serif!important;font-variant-numeric:tabular-nums}
+.v-application .v-sheet{box-shadow:none!important}
+.v-application .w5-page{padding:14px 3vw 32px!important;margin:auto;max-width:1580px!important;gap:8px!important;background:radial-gradient(ellipse at 28% 15%,#14233260,transparent 58%)}
+.v-application .w5-page h1{font:700 clamp(28px,3vw,46px)/1.25 Georgia,"PMingLiU",serif;letter-spacing:.03em;color:#fff5dc;margin:0}
+.w5-page h1:before{content:'TPE   /   TRANSIT     ·     TAIPEI CITY';display:block;color:#ffce56;font:11px monospace;letter-spacing:2px;margin:0 0 7px}
+.w5-page p{margin:0 0 4px;color:#aebed1;font-size:14px}
+.v-application .nav14{background:#05080e!important;border-bottom:1px solid #263240;padding:0 3vw;align-items:center;gap:6px!important;flex-wrap:wrap}
+.brand{font:700 18px Georgia,serif;color:#ffdc7a;letter-spacing:2px;padding-right:18px}
+.nav14 .v-btn{border:0!important;border-radius:0;background:none!important;color:#a9b5c7!important;box-shadow:none!important;height:48px!important}
+.nav14 .v-btn:hover,.nav14 .v-btn:not(.v-btn--outlined):not(.v-btn--variant-outlined){color:#ffda66!important;box-shadow:inset 0 -2px #fc3!important;background:linear-gradient(transparent,#ffc63815)!important}
+.v-application .v-field,.v-application .v-input__slot,.v-overlay .v-list,.v-menu__content .v-list,.v-application .v-list{background:#0e1723!important;color:#eee9dc!important;border:1px solid #344254;border-radius:3px}
+.v-application .v-label,.v-application .v-icon,.v-select__selection,.v-application input,.v-list-item,.v-application .v-list-item__title,.v-application .v-expansion-panel-header{color:#d6e2f1!important}
+.w5-page .v-input__details,.w5-page .v-messages,.w5-page .v-text-field__details{display:none!important}
+.w5-page .v-alert{background:#101b25!important;color:#a3dfeb!important;border:1px solid #254051!important;font-size:14px;padding:9px 12px}
+.w5-page .v-alert.warning,.w5-page .v-alert.bg-warning,.w5-page .v-alert-warning,.w5-page .v-alert.text-warning{color:#ffd575!important;background:#211d16!important}
+.w5-page .v-card,.w5-page table{background:#0c141f!important;color:#e6e9ec!important;border:1px solid #273749}
+.w5-page td,.w5-page th,.w5-page tr{border-color:#263746!important;background:#0c141f!important;color:#d4dfea!important}
+.w5-page th{color:#ffd271!important}
+.w5-page .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.55) brightness(.84)}
+.pb{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(360px,1fr);gap:14px;color:#eee9de;overflow-wrap:anywhere}
+.pb .sky,.pb aside,.pb article{background:#0b131f;border:1px solid #26394c;position:relative}
+.pb .sky{min-height:460px;overflow:hidden;background:linear-gradient(#27415929 1px,transparent 1px),linear-gradient(90deg,#27415929 1px,transparent 1px),radial-gradient(ellipse at center,#122132,#070e16 90%);background-size:42px 42px,42px 42px,auto}
+.pb svg{width:100%;height:100%;position:absolute;inset:0}
+.pb .sky header,.pb .sky footer{position:absolute;left:0;right:0;padding:18px;font-size:13px;color:#c3d2e3;background:linear-gradient(#070d17ee,transparent)}
+.pb .sky footer{bottom:0;background:linear-gradient(transparent,#070d17 85%);font-size:12px}
+.pb header b{display:inline-block;font:40px Georgia;color:#ffd45a;margin:0 5px}
+.pb header b:last-child{color:#6ddbe7}
+.pb aside{padding:16px;background:linear-gradient(135deg,#18212d,#080e16 75%)}
+.pb aside:before,.pb .sky:before{content:"";position:absolute;top:-1px;left:-1px;width:13px;height:13px;border:solid #ffce4b;border-width:1px 0 0 1px}
+.pb article{padding:12px 16px;margin:10px 0;border-left:2px solid #ffce4b}
+.pb article+article{border-left-color:#65dbea}
+.pb small{font:13px monospace;color:#a7bacf;letter-spacing:1px}
+.pb h3{margin:6px 0;color:#f6eedc;font-size:18px}
+.pb strong{font:32px Georgia;color:#ffd25d}
+.pb article+article strong{color:#74dbea}
+.pb a{color:#8ae4fa!important;text-decoration:none!important;font-size:13px}
+.pb article a{float:right;margin-top:10px}
+.pb aside>p{padding:6px 0;border-bottom:1px solid #243142;line-height:1.65}
+.pb aside>p:first-child{color:#ffda81}
+.pb aside>a{display:block;border:1px solid #36717d;padding:10px;text-align:center;background:#10222c;margin-top:10px}
+.pb a:hover{color:white!important;text-decoration:underline!important}
+@media(max-width:850px){.pb{grid-template-columns:1fr}.pb .sky{min-height:320px}.pb header b{font-size:27px}.pb .sky header,.pb .sky footer{padding:10px}.brand{font-size:14px;padding:0}.nav14 .v-btn{min-width:48px!important;padding:0 9px!important}.w5-page .v-col,.w5-page .col{padding:4px!important}.w5-page .v-row{margin:0!important}.pb aside{padding:12px}}
+
+.w5-page h3,.w5-page h2,.w5-page .v-card-text,.w5-page .solara-markdown{color:#e7e9e6!important}
+.nav14 .brand{display:inline-flex;align-items:center;height:48px}
+.w5-page .v-card strong{font-size:22px;color:#ffda76}
+.w5-page .leaflet-popup-content,.w5-page .leaflet-popup-content p{color:#172330!important}
+.v-application .v-overlay .v-list-item,.v-menu__content .v-list-item{background:#101925!important}
+.v-application .v-overlay .v-list-item:hover,.v-menu__content .v-list-item:hover{background:#24384a!important}
+.pb .sky header{background:linear-gradient(#080f19 5%,#080f19aa 75%,transparent)}
+.pb .sky footer{background:linear-gradient(transparent,#070d17 55%)}

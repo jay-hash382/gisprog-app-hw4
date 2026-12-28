@@ -47,7 +47,7 @@ def 卡片(表, 起, 終, 半徑):
             if pd.notna(最近.可借車) and 最近.可借車 >= 0:
                 狀態 = f"可借 {最近.可借車} 輛"
         提醒 = f"最近的 {escape(str(最近.站名))} 距離 {最近.距離:.0f} m，{狀態}"
-    內容 = [f'<section class="pb"><small>起點附近可借 {len(借)} 站　／　終點附近可還 {len(還)} 站</small><p>{提醒}</p>']
+    內容 = [f'<section class="pb">{點位背景(表, 起, 終, len(借), len(還))}<aside><p>{提醒}</p>']
     if 組合:
         b, r = min(組合, key=lambda pair: pair[0].距離 + pair[1].距離)
         內容.append('<div class="pair">')
@@ -66,5 +66,35 @@ def 卡片(表, 起, 終, 半徑):
     else:
         原因 = "起點附近沒有可借車輛" if 借.empty else "終點附近沒有可還空位" if 還.empty else "只有同一站可借還"
         內容.append(f'<h3>{原因}，建議改搭大眾運輸或放大搜尋範圍。</h3>')
-    內容.append(路線(捷運[起],捷運[終],"transit","查公車與捷運轉乘方案")+'</section>')
+    內容.append(路線(捷運[起],捷運[終],"transit","查公車與捷運轉乘方案")+'</aside></section>')
     return "".join(內容)
+
+
+def 點位背景(表, 起, 終, 借數, 還數):
+    # 等距圓柱投影只用於畫面；搜尋與配對仍使用原本的球面距離。
+    def xy(緯, 經):
+        return (經 - 121.54) * 3650, (25.065 - 緯) * 4030
+
+    a, b = xy(*捷運[起]), xy(*捷運[終])
+    x, y = (a[0]+b[0])/2, (a[1]+b[1])/2
+    尺度 = max(1, abs(a[0]-b[0])/360, abs(a[1]-b[1])/190)
+    def 投影(pt):
+        return 350+(pt[0]-x)/尺度, 235+(pt[1]-y)/尺度
+
+    色組 = {"#f78154":[], "#f3c364":[], "#57cadd":[], "#69788a":[]}
+    for r in 表.loc[表.有座標].itertuples():
+        u,v = 投影(xy(float(r.緯度),float(r.經度)))
+        if not (0 < u < 700 and 0 < v < 460):
+            continue
+        色 = "#69788a"
+        if pd.notna(r.ServiceStatus) and r.ServiceStatus == 1 and pd.notna(r.可借車) and r.可借車 >= 0:
+            色 = "#f78154" if r.可借車 == 0 else "#f3c364" if r.可借車 <= 2 else "#57cadd"
+        色組[色].append(f"M{u:.1f} {v:.1f}h.01")
+    圖 = ['<div class="sky"><svg aria-hidden="true" viewBox="0 0 700 460" stroke-linecap="round">']
+    for 色, 點 in 色組.items():
+        圖.append(f'<path d="{"".join(點)}" stroke="{色}" stroke-width="4" opacity=".78"/>')
+    for (u,v),名,色,偏 in [(投影(a),起,"#ffd45a",-36 if a[1]<=b[1] else 46),(投影(b),終,"#6ddbe7",46 if a[1]<=b[1] else -36)]:
+        圖.append(f'<g transform="translate({u} {v})"><circle r="23" fill="{色}" fill-opacity=".15" stroke="{色}"/><circle r="8" fill="{色}" stroke="#081424" stroke-width="3"/><text y="{偏}" text-anchor="middle" style="font:bold 21px sans-serif;paint-order:stroke;stroke:#080f19;stroke-width:6px;fill:{色}">{escape(名)}</text></g>')
+    圖.append(f'</svg><header>起點可借 <b>{借數}</b> 站　／　終點可還 <b>{還數}</b> 站</header>')
+    圖.append('<footer>周邊站點 · 可借車數　<span style="color:#f78154">● 0</span>　<span style="color:#f3c364">● 1–2</span>　<span style="color:#57cadd">● 3+</span>　● 停用或未知</footer></div>')
+    return "".join(圖)

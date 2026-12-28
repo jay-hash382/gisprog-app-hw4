@@ -20,6 +20,7 @@ import ipyleaflet
 import ipywidgets
 from html import escape
 
+外觀 = Path(__file__).with_name("atlas.css").read_text(encoding="utf8")
 DATA_PATH = Path(__file__).parent / "data" / "03_youbike_clean_long.csv"
 
 # 讀檔放在元件外面：App 啟動時只讀一次，切換選項時不會重新讀檔。
@@ -279,7 +280,10 @@ def 圖表容器寬度(width: int = 280, on_width=None):
 def 自適應長條圖(fig):
     width, set_width = solara.use_state(280)
     圖表容器寬度(width=width, on_width=set_width)
-    fig.update_layout(width=width, autosize=False)
+    fig.update_layout(width=width, autosize=False, paper_bgcolor="#0b131f",
+                      plot_bgcolor="#0b131f", font_color="#dbe4ef")
+    fig.update_xaxes(gridcolor="#263447")
+    fig.update_yaxes(gridcolor="#263447")
     solara.FigurePlotly(fig, dependencies=[fig, width])
 
 
@@ -388,7 +392,7 @@ def 歷史頁():
             solara.Markdown("兩邊選到同一區，只顯示一次。")
         表["時段"] = 表.小時.dt.strftime("%H 點")
         fig = px.bar(表, pattern_shape_sequence=[""], x="時段", y="空車比例", color="行政區", barmode="group",
-                     color_discrete_sequence=["#146B85", "#BB531C"], text_auto=".2%")
+                     color_discrete_sequence=["#69cedc", "#ffcb63"], text_auto=".2%")
         fig.update_yaxes(tickformat=".0%", rangemode="tozero")
         fig.update_layout(height=320, legend_orientation="h", margin=dict(l=5,r=5,t=25,b=5))
         自適應長條圖(fig)
@@ -453,19 +457,11 @@ def Page():
     .leaflet-popup-content .widget-html-content {white-space:normal; overflow-wrap:anywhere;}
     @media(max-width:600px) {.w5-page h1 {font-size:24px;} .w5-page .v-row {margin:0;}}
     """)
-    solara.Style("""
-    .pb {background:#eff7f6;color:#153a43;padding:18px;border-radius:16px;overflow-wrap:anywhere}
-    .pb .pair {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:14px}
-    .pb article {background:white;border-radius:12px;padding:16px;border-top:4px solid #08766b}
-    .pb article+article {border-color:#315ca8}
-    .pb strong {font-size:24px}
-    .pb h3,.pb p {margin:8px 0 14px}
-    .pb small {font-size:14px}
-    .pb a {color:#14579a!important;font-weight:600;text-decoration:underline}
-    """)
+    solara.Style(外觀)
     分頁, 切換 = solara.use_state("轉乘")
     展示, 選展示 = solara.use_state(not tdx.即時模式)
-    with solara.Row():
+    with solara.Row(classes=["nav14"]):
+        solara.HTML(tag="div", unsafe_innerHTML='<span class="brand">◉　PLAN B</span>')
         for 名稱 in ["轉乘", "即時", "歷史"]:
             solara.Button(名稱, color="primary", outlined=分頁 != 名稱,
                           on_click=lambda 名稱=名稱: 切換(名稱))
