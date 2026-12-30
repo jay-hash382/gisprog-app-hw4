@@ -476,7 +476,7 @@ def 原頁(初始, 強制):
         即時頁(展示)
 
 @solara.component_vue("city.vue")
-def 城市(bikes: str, network: str, replay: str, arrivals: str, gps: str, mode: str,
+def 城市(parking: str, bikes: str, network: str, replay: str, arrivals: str, gps: str, mode: str,
        on_mode=None, offline: bool = True):
     pass
 
@@ -505,5 +505,7 @@ def 地圖頁(tick, 分頁, 展示, 模式, 設定):
                           [tick if 公車 else 0, 展示, 公車])
     車輛 = solara.use_memo(lambda: transit.arrivals(展示, True) if 分頁 == "3" else "",
                           [tick if 分頁 == "3" else 0, 展示, 分頁 == "3"])
-    城市(gps=車輛, bikes=車況, network=transit.network(), replay=transit.replay() if 歷史 else "",
+    車位 = solara.use_memo(lambda: transit.parking(展示) if 分頁 == "1" else "",
+                          [tick if 分頁 == "1" else 0, 展示, 分頁 == "1"])
+    城市(parking=車位, gps=車輛, bikes=車況, network=transit.network(), replay=transit.replay() if 歷史 else "",
        arrivals=班次, mode=模式, on_mode=設定, offline=not tdx.即時模式)

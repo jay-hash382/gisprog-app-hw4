@@ -24,15 +24,31 @@
   <template v-else-if="rows.length">
    <div class="alertB" v-if="closest&&closest.d<=radius&&closest.r[4]===0">最近的 {{closest.r[1]}} 沒車，已跳過</div>
    <div class="climate">{{rainTest?'模擬下雨':mm==null?'未計降雨':'起點降雨 '+mm+' mm'}} · {{terrain<0?'缺坡度資料':'站旁最大坡度 '+terrain.toFixed(1)+'°'}}{{terrain>=5?' 偏陡':''}}</div>
+   <div class="pref"><button v-for="k in ['一般','最快','少走路','避雨','省錢']" :key="k" :class="{gold:k===pref}" @click="pref=k">{{k}}</button></div>
+   <small v-if="offset">延後 {{offset}} 分出發 · 僅調整趕車時間，其他條件固定</small>
+   <details v-if="pref==='省錢'" open><summary>自行輸入單趟費用（元）</summary>
+   <label class="fee" v-for="(k,i) in ['單車','公車','步行','汽車','機車','捷運']" :key="i">{{k}} <input type="number" min="0" placeholder="未填" v-model.number="cost[i]" :disabled="i===2"/></label>
+   <small>含停車、油錢或票價，未填排後；非官方票價。</small></details>
    <button v-for="(p,i) in plans" :key="p.id" class="trip" :class="{current:p.id===chosen.id}" :disabled="!p.pts" @click="choice=p.id;draw()">
    <b>{{p.title}} <em v-if="!i">推薦</em></b><strong>{{p.pts?'約 '+p.time+' 分':'—'}}</strong>
-   <small>{{p.note}}</small><small v-if="!i&&p.id!==0&&(wet||terrain>=5)">{{wet?'雨天優先減少露天移動':'站旁較陡，降低騎車優先度'}}</small><small v-if="p.id===chosen.id">{{p.detail}}</small></button>
-   <small>{{busStamp}} · 粗估，非導航</small>
+   <small>{{p.note}}<span v-if="pref==='省錢'"> · {{Number.isFinite(p.price)?p.price+' 元':'費用未知'}}</span><span v-if="p.reason"> · {{p.reason}}</span></small>
+   <small v-if="p.id===chosen.id">{{p.detail}}</small></button>
+   <details><summary>現在走，還是晚點出發？</summary>
+   <div class="pref"><button v-for="m in [0,10,20]" :key="m" :class="{gold:offset===m}" @click="offset=m">{{m?'＋'+m+' 分':'現在'}}</button></div>
+   <small>行程 {{plans[0].time}} 分 · 從現在算約 {{offset+plans[0].time}} 分。只推算能否趕上已知公車；無下一班資料時暫估等 8 分。車位與天氣固定，非預測。</small></details>
+   <details><summary>為什麼推薦{{plans[0].title}}？</summary>
+   <p>{{pref==='省錢'?'雨天和自備車限制優先，其餘按自填費用由低到高排列。':pref==='一般'?'先避開餘量低、車位未知和站旁陡坡，再比較完整時間。':pref==='最快'?'依估計總時間排列，仍避開雨天騎乘。':'先避開餘量和坡度風險，再選步行時間短的方案。'}}{{wet||pref==='避雨'?' 機車與單車暫不推薦。':''}}</p>
+   <p v-for="p in plans.slice(1)" :key="p.id">{{p.title}} · {{p.reason||(!p.pts?p.note:'步行 '+p.walk+' 分，合計 '+p.time+' 分')}}</p>
+   </details>
+   <small>{{busStamp}} · 粗估，非導航<br>市府停車 · {{lots[2]}}</small>
   </template>
   <details><summary>調整偏好與估算方式</summary>
-  <label><input type="checkbox" v-model="rainTest"/> 模擬下雨</label>
-  <p>步行、單車直線 × 1.25，時速 4.5、13.8 km。公車站間折線 × 1.15，時速 15 km。無預估或趕不上時假設等 8 分，未核對末班。快照時間不同，只供試算。</p>
-  <p>排序以分鐘為基礎。低於 3 輛或格加 4 分，站旁坡度達 5° 加 8 分，降雨時騎車加 15 分、步行段加 55%。這些偏好不改變時間。坡度取有資料的借還站，非沿路坡度。即時模式使用 Open-Meteo 起點附近降水估計。</p>
+  <label><input type="checkbox" v-model="rainTest"/> 模擬下雨</label>　
+  <label><input type="checkbox" v-model="car"/> 有汽車</label>　
+  <label><input type="checkbox" v-model="scooter"/> 有機車</label>
+  <p>接駁半徑 {{radius}} m。步行與單車直線 × 1.25，時速 4.5、13.8 km。公車站間折線 × 1.15，時速 15 km，缺資料或趕不上暫估等 8 分鐘。捷運限臺北市內路網，每站間 2 分、每線候車 4 分、轉線步行 3 分、進出站合計 2 分。未核對末班或服務異常。</p>
+  <p>假設自備車在起點。汽機車距離用直線 × 1.35，時速 21、23.4 km，停車 5、3 分。格數只加總有回報的場站，未含所有路邊格。未計塞車、單行道、費率及車種禁行。</p>
+  <p>低於 3 輛或格視為餘量低，站旁地形達 5° 提醒。即時模式用 Open-Meteo 起點降水估計。快照日期不同，只供試算。</p>
   </details></template>
   <details :open="tab===3"><summary>範圍與詳細路線</summary>
   <div class="tools"><button v-for="n in [300,500,800]" :key="n" :class="{gold:radius===n}" @click="radius=n">{{n}} m</button><button @click="safe=!safe" :class="{gold:safe}">優先餘裕</button></div>
@@ -106,18 +122,18 @@
  <div class="spread" v-for="(v,i) in saved" :key="i"><button class="line" @click="restore(v)">{{v[0][0]}} → {{v[1][0]}}</button><button @click="remove(i)">刪除</button></div></article>
  </template>
 </aside>
-<div class="legend" v-if="tab!==4"><span>可借</span><i></i> 0　1–2　3–9　10+　灰：停用／未知</div>
+<div class="legend" v-if="tab!==4&&tab!==1"><span>可借</span><i></i> 0　1–2　3–9　10+　灰：停用／未知</div>
 <div v-if="help" class="explain"><button @click="help=false">關閉 ×</button><h2>資料與使用限制</h2>
 <p>TDX 臺北市 YouBike｜{{info.first}} ～ {{info.time}}（UTC+8）。即時模式每 10 分鐘最多更新一次，快照非即時。合計只計營運中有效數值。車輛與空位無法預留。</p>
 <p>捷運代表點來自 2026/10/23 課堂 TDX 資料。臺北市資料大平臺提供出口、站序與到站預估。公車依同路線同方向的先後站序搜尋，可能有區間車與停駛，未保證趕得上。示意線不代表道路。</p>
 <p>起終點以直線距離篩選。餘裕模式優先兩端都至少有 3 輛或格的方案。地形來自 HW9 20 m DEM，不是道路坡度。歷史回放用 11/23 車況及內附座標，沒有推估快照間的狀態。</p>
-<p>地址搜尋僅在按下後傳給 OpenStreetMap Nominatim。定位僅經同意取得。查路線會送出端點座標到 routing.openstreetmap.de，查天氣會送地圖中心到 Open-Meteo。底圖需要網路。資料依政府資料開放授權條款第 1 版，路網 © OpenStreetMap contributors。</p></div>
+<p>地址搜尋僅在按下後傳給 OpenStreetMap Nominatim。定位僅經同意取得。查路線會送出端點座標到 routing.openstreetmap.de，即時比較會傳起點約略座標，手動查天氣會送地圖中心到 Open-Meteo。底圖需要網路。資料依政府資料開放授權條款第 1 版，路網 © OpenStreetMap contributors。</p></div>
 </div>
 </template>
 <script>
 module.exports={
  data(){return {
- choice:-1,mm:null,rainTest:false,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
+ cost:[null,null,0,null,null,null],offset:0,pref:"一般",car:true,scooter:true,lots:[[],{},"讀取中"],choice:-1,mm:null,rainTest:false,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
  icons:[['城市總覽','M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17'],['智慧轉乘','M6 20a3 3 0 1 1 0-6 3 3 0 1 1 0 6M18 10a3 3 0 1 1 0-6 3 3 0 1 1 0 6M9 17h8a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h8'],['自行車','M5 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M19 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M5 16l4-8h7l-5 8H5m6 0L8 5H5m14 11L15 4h3'],['大眾運輸','M5 4Q12 1 19 4v13H5zM5 11h14M8 14h1m6 0h1M9 17l-4 5m10-5 4 5M8 20h8'],['歷史回放','M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2'],['收藏','M6 3h12v18l-6-5-6 5z']],
  titles:[['臺北市','TAIPEI  /  MOBILITY'],['轉乘 Plan B','TRANSFER'],['YouBike 2.0','BIKE SHARE'],['公車 × 捷運','TRANSIT'],['城市回放','REPLAY'],['我的通勤','SAVED TRIPS']],
  fleet:[],district:'全市',filter:'所有站',info:{},rows:[],net:{metro:[],exits:[],stops:{},height:{}},bus:[],frames:[],idx:0,playing:false,keyword:'',search:'',pick:'a',safe:false,radius:500,
@@ -125,27 +141,93 @@ module.exports={
  show:{bike:true,metro:true,exit:false,bus:false},layerNames:{bike:'單車',metro:'捷運',exit:'出口',bus:'公車'}
  }},
  computed:{
+ rail(){
+ const lines=[
+ ['文湖','動物園 木柵 萬芳社區 萬芳醫院 辛亥 麟光 六張犁 科技大樓 大安 忠孝復興 南京復興 中山國中 松山機場 大直 劍南路 西湖 港墘 文德 內湖 大湖公園 葫洲 東湖 南港軟體園區 南港展覽館'],
+ ['板南','龍山寺 西門 台北車站 善導寺 忠孝新生 忠孝復興 忠孝敦化 國父紀念館 市政府 永春 後山埤 昆陽 南港 南港展覽館'],
+ ['淡水信義','廣慈/奉天宮 象山 台北101/世貿 信義安和 大安 大安森林公園 東門 中正紀念堂 台大醫院 台北車站 中山 雙連 民權西路 圓山 劍潭 士林 芝山 明德 石牌 唭哩岸 奇岩 北投 復興崗 忠義 關渡'],
+ ['新北投支','新北投 北投'],
+ ['松山新店','景美 萬隆 公館 台電大樓 古亭 中正紀念堂 小南門 西門 北門 中山 松江南京 南京復興 台北小巨蛋 南京三民 松山'],
+ ['中和新蘆','古亭 東門 忠孝新生 松江南京 行天宮 中山國小 民權西路 大橋頭']]
+ const names=new Map(this.net.metro.map(p=>[p[0],p])),graph=new Map()
+ for(let [line,list] of lines){
+ let prev
+ for(let n of list.split(' ')){
+ if(!graph.has(n))graph.set(n,[])
+ if(prev&&names.has(prev)&&names.has(n)){
+ graph.get(prev).push([n,line]);graph.get(n).push([prev,line])}
+ prev=n}}
+ const q=[],best=new Map(),routes=[]
+ for(const [n,p] of names){
+ let d=this.dist(this.a,p)
+ if(d<=this.radius)q.push({n,t:Math.ceil(d/60)+4,path:[p],lines:[],d})}
+ while(q.length){
+ q.sort((a,b)=>b.t-a.t)
+ let v=q.pop(),key=v.n+v.line
+ if(best.has(key))continue
+ best.set(key,v.t)
+ let end=this.dist(this.b,names.get(v.n))
+ if(v.path.length>1&&end<=this.radius){
+ let time=v.t+Math.ceil(end/60)+2
+ routes.push({id:5,title:'捷運',time,walk:Math.ceil(v.d/60)+Math.ceil(end/60)+2+3*(v.lines.length-1),
+ note:v.lines.join(' → ')+' · 每線估等 4 分',
+ detail:v.path[0][0]+' → '+v.n+' · 兩端直線 '+Math.round(v.d)+' / '+Math.round(end)+' m · '+(v.path.length-1)+' 站',
+ pts:[this.a,...v.path,this.b]})}
+ for(let [n,line] of graph.get(v.n)||[]){
+ let p=names.get(n)
+ if(v.path.includes(p))continue
+ q.push({n,line,d:v.d,t:v.t+2+(v.line&&v.line!==line?7:0),path:[...v.path,p],lines:v.line===line?v.lines:[...v.lines,line]})}}
+ return routes.sort((a,b)=>a.time-b.time)[0]||{id:5,title:'捷運',note:'兩端範圍內無市內接駁組合'}},
+ motors(){
+ return ['汽車','機車'].map((title,i)=>{
+ let near=[this.a,this.b].map(p=>this.lots[0].filter(r=>r[4+i]>0).map(r=>{
+ let n=Number(this.lots[1][r[3]]?.[i]??-1)
+ return {r,d:this.dist(p,r),n:n>=0&&n<=r[4+i]?n:null}
+ }).filter(v=>v.d<=this.radius).sort((x,y)=>x.d-y.d))
+ const sum=vs=>vs.some(v=>v.n!=null)?vs.reduce((t,v)=>t+(v.n||0),0)+' 格':'未知'
+ let end=near[1],lot=end.find(v=>v.n>0)||end.find(v=>v.n==null)
+ const id=i+3,note='起點 '+sum(near[0])+' · 終點 '+sum(end)
+ if(!lot)return {id,title,note:end.length?'已回報停車場皆滿':'附近無收錄場站'}
+ const walk=Math.ceil(lot.d/60),drive=Math.ceil(this.dist(this.a,lot.r)*1.35/(i?390:350)),park=i?3:5
+ return {id,title,walk,uncertain:lot.n==null,low:lot.n<3&&lot.n!=null,note,time:drive+park+walk,
+ detail:lot.r[0]+' · '+(lot.n==null?'餘位未知':'剩 '+lot.n+' 格')+' · 行駛 '+drive+'＋停車 '+park+'＋走 '+walk+' 分（'+Math.round(lot.d)+' m）'+(this.pref==='省錢'&&lot.r[6]?' · 場站費率節錄：'+lot.r[6]:''),pts:[this.a,lot.r,this.b]}
+ })},
  closest(){return this.activeRows.map(r=>({r,d:this.dist(this.a,this.pt(r))})).sort((x,y)=>x.d-y.d)[0]},
  wet(){return this.rainTest||this.mm>0},
  terrain(){return Math.max(-1,...(this.options.pair||[]).map(v=>this.net.height[v.row[0]]?.[1]??-1))},
  plans(){
  const walk=m=>Math.ceil(m*1.25/75),rain=this.wet,steep=this.terrain>=5
  const time=walk(this.dist(this.a,this.b))
- let out=[{id:2,title:'步行',time,score:time+(rain?time*.55:0),note:'全程步行 · 不用等車',pts:[this.a,this.b]}]
+ let out=[{id:2,title:'步行',time,walk:time,note:'全程步行 · 不用等車',pts:[this.a,this.b]}]
  let pair=this.options.pair
  if(pair){
  let [x,y]=pair,p=this.pt(x.row),q=this.pt(y.row),w=walk(x.d)+walk(y.d),ride=Math.ceil(this.dist(p,q)*1.25/230),t=w+ride+2,low=Math.min(x.qty,y.qty)<3
- out.push({id:0,title:'YouBike',time:t,score:t+(low?4:0)+(steep?8:0)+(rain?15+w*.55:0),note:'走 '+w+' · 騎 '+ride+' · 借還 2 分'+(low?' · 餘量低':''),detail:x.row[1]+'（'+x.qty+' 輛） → '+y.row[1]+'（'+y.qty+' 格）',pts:[this.a,p,q,this.b]})
- }else out.push({id:0,title:'YouBike',score:Infinity,note:'範圍內無可用借還組合'})
+ out.push({id:0,title:'YouBike',time:t,walk:w,low,steep,note:'走 '+w+' · 騎 '+ride+' · 借還 2 分'+(low?' · 餘量低':''),detail:x.row[1]+'（'+x.qty+' 輛） → '+y.row[1]+'（'+y.qty+' 格）',pts:[this.a,p,q,this.b]})
+ }else out.push({id:0,title:'YouBike',note:'範圍內無可用借還組合'})
  let bus=this.buses.map(r=>{
  let stops=this.net.stops[r.key].filter(s=>s[0]>=r.start[0]&&s[0]<=r.end[0]).map(s=>[s[2],s[3],s[4]])
  let m=stops.slice(1).reduce((n,s,i)=>n+this.dist(stops[i],s),0)
  let first=walk(this.dist(this.a,stops[0])),w=first+walk(this.dist(this.b,stops.at(-1))),ride=Math.ceil(m*1.15/250)
- let eta=this.bus[2]?.[r.start[1]],guess=eta==null||eta<first*60,wait=guess?8:Math.ceil(eta/60)-first,t=w+wait+ride
- return {id:1,title:'公車 '+r.name,time:t,score:t+(rain?w*.55:0),note:'走 '+w+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分',detail:r.start[2]+' → '+r.end[2],pts:[this.a,...stops,this.b]}
- }).sort((a,b)=>a.score-b.score)[0]
- out.push(bus||{id:1,title:'公車',score:Infinity,note:'範圍內找不到直達公車'})
- return out.sort((a,b)=>a.score-b.score)},
+ let eta=(this.bus[2]?.[r.start[1]]??-1)-60*this.offset,guess=eta<0||eta<first*60,wait=guess?8:Math.ceil(eta/60)-first,t=w+wait+ride
+ return {id:1,title:'公車 '+r.name,time:t,walk:w,note:'走 '+w+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分',detail:(guess?'':('約 '+Math.ceil(eta/60)+' 分到站 · '))+Math.round(r.walk)+' m 接駁 · '+r.start[2]+' → '+r.end[2],pts:[this.a,...stops,this.b]}
+ }).sort((a,b)=>a.time-b.time)[0]
+ out.push(bus||{id:1,title:'公車',note:'範圍內找不到直達公車'})
+ out.push(...this.motors,this.rail)
+ const rows=out.map(p=>{
+ let why=[]
+ if(!p.pts)return {...p,group:3}
+ if(p.id===3&&!this.car||p.id===4&&!this.scooter)return {...p,group:2,reason:'未使用此車種'}
+ if((rain||this.pref==='避雨')&&[0,4].includes(p.id))return {...p,group:2,reason:'雨天不建議騎乘'}
+ if(p.uncertain)why.push('無法確認餘位')
+ if(p.low)why.push('餘量低')
+ if(p.steep)why.push('站旁較陡')
+ return {...p,group:why.length&&this.pref!=='最快'?1:0,reason:why.join('、')}
+ })
+ for(const p of rows){
+ let n=this.cost[p.id];p.price=Number.isFinite(n)&&n>=0?n:Infinity
+ if(this.pref==='省錢'&&p.group===1)p.group=0
+ }
+ return rows.sort((a,b)=>a.group-b.group||(this.pref==='省錢'?a.price-b.price:0)||(this.pref==='少走路'||this.pref==='避雨'?a.walk-b.walk:0)||a.time-b.time)},
  chosen(){return this.plans.find(p=>p.id===this.choice&&p.pts)||this.plans[0]},
 
  frame(){return this.frames[this.idx]||['—',{}]},
@@ -188,7 +270,8 @@ module.exports={
  if(best)result.push(best)}
  return result.sort((x,y)=>x.walk-y.walk)}
  },
- watch:{collapsed(){if(this.tab===1)this.fit()},
+ watch:{offset(){this.choice=-1;this.draw()},cost:{deep:true,handler(){this.choice=-1;this.draw()}},
+ parking(){this.read('parking')},pref(){this.choice=-1;this.draw()},car(){this.choice=-1;this.draw()},scooter(){this.choice=-1;this.draw()},collapsed(){if(this.tab===1)this.fit()},
  rainTest(){this.choice=-1;this.draw()},mm(){this.draw()},
  gps(){this.read('gps')},bikes(){this.read('bikes')},network(){this.read('network')},replay(){this.read('replay')},arrivals(){this.read('arrivals')},
  show:{deep:true,handler(){this.draw()}},idx(){this.draw()},safe(){this.draw()},radius(){this.fit()},
@@ -207,9 +290,10 @@ module.exports={
  },
  async read(key){
  let raw=this[key]
- if(!raw){if(key==='gps')this.fleet=[];if(key==='arrivals')this.bus=[];return}
+ if(!raw){if(key==='parking')this.lots=[[],{},'讀取中'];if(key==='gps')this.fleet=[];if(key==='arrivals')this.bus=[];return}
  let data=JSON.parse(await new Response(new Blob([Uint8Array.from(atob(raw),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text())
  if(this[key]!==raw||this.dead)return
+ if(key==='parking')this.lots=data
  if(key==='bikes'){this.info=data;this.rows=data.rows}
  if(key==='network'){this.net=data;this.b=data.metro.find(v=>v[0]===this.to)||this.b}
  if(key==='arrivals')this.bus=data
@@ -224,7 +308,7 @@ module.exports={
  this.show.bus=i===3;this.show.exit=i===3;this.show.bike=i!==3
  if(i===1||i===3)this.fit();else{this.map?.setView([25.047,121.539],13);this.draw()}
  },
- toggle(){if(!this.offline){this.demo=!this.demo;this.bus=[];this.fleet=[];this.rows=[];this.info={};this.go(this.tab)}},
+ toggle(){if(!this.offline){this.demo=!this.demo;this.lots=[[],{},'讀取中'];this.bus=[];this.fleet=[];this.rows=[];this.info={};this.go(this.tab)}},
  pt(r){return [r[1],r[2],r[3]]},
  ll(p){return [p[1],p[2]]},
  dist(p,q){let rad=Math.PI/180;return 12742000*Math.asin(Math.sqrt(Math.sin((p[1]-q[1])*rad/2)**2+Math.cos(p[1]*rad)*Math.cos(q[1]*rad)*Math.sin((p[2]-q[2])*rad/2)**2))},
@@ -286,10 +370,12 @@ module.exports={
  let L=this.L,g=this.group;g.clearLayers()
  const dot=(p,color,size,cb)=>L.circleMarker(p,{radius:size,weight:.7,color:'#263847',fillColor:color,fillOpacity:.9}).on('click',cb).addTo(g)
  if(this.show.bike)for(let r of this.visible){
+ if(this.tab===1&&(this.chosen.id!==0||Math.min(this.dist(this.a,this.pt(r)),this.dist(this.b,this.pt(r)))>this.radius))continue
  let v=this.tab===4?(this.frame[1][r[0]]==null?null:this.frame[1][r[0]]?0:6):r[6]===1?r[4]:null
  dot([r[2],r[3]],v==null?'#b4bac1':v===0?'#ee6645':v<=2?'#ffb346':v<10?'#69c9ac':'#53bcd9',v==null?2:v===0?5:3.7,()=>this.tab===4?this.select([...this.pt(r),v==null?'無觀測':v===0?'空車':'有車']):this.station(r))}
  for(let [k,list,color] of [['metro',this.net.metro,'#213a5a'],['exit',this.net.exits,'#ac72c2'],['bus',this.show.bus?this.stopList:[],'#f9d26b']]){
  if(this.show[k])for(let p of list){
+ if(this.tab===1&&k==='metro'&&this.chosen.id!==5)continue
  if(k==='bus'&&this.dist(this.a,p)>1800&&this.dist(this.b,p)>1800)continue
  dot(this.ll(p),color,k==='metro'?6:4,()=>this.select([...p.slice(0,3),this.layerNames[k]+(k==='exit'?' · 無障礙標示 '+p[3]:'')]))}}
  if(this.tab===3&&this.fleet.length)for(let [id,y,x,t] of this.fleet[2]){
@@ -299,7 +385,8 @@ module.exports={
  L.circle(this.ll(p),{radius:this.radius,color:col,weight:1,fillOpacity:.08,interactive:false}).addTo(g)
  L.marker(this.ll(p),{icon:L.divIcon({className:'pb-pin',html:label,iconSize:[30,30]})}).addTo(g)}
  if(this.tab===1){let pts=this.chosen.pts.map(v=>this.ll(v))
- L.polyline(pts,{color:'#056583',weight:3,dashArray:'4 8',interactive:false}).addTo(g)}
+ if([1,3,4,5].includes(this.chosen.id))for(let p of [this.chosen.pts[1],this.chosen.pts.at(-2)])dot(this.ll(p),'#ffcc42',8,()=>{this.notice=p[0]})
+ L.polyline(pts,{color:'#056583',weight:4,dashArray:'6 6',interactive:false}).addTo(g)}
  if(this.tab===1&&this.chosen.id===0&&this.options.pair)for(let v of this.options.pair)dot([v.row[2],v.row[3]],'#fc4',10,()=>this.station(v.row))}
  }
  },
@@ -309,7 +396,7 @@ module.exports={
  this.size=()=>{this.wide=innerWidth>820;this.map?.invalidateSize();if(this.map&&this.tab===1)this.fit()}
  this.rain();this.size();window.addEventListener('resize',this.size)
  this.wx=setInterval(()=>this.rain(),900000);this.timer=setInterval(()=>{this.clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Taipei'});if(this.playing)this.idx=(this.idx+1)%13},1000)
- for(let k of ['network','bikes','arrivals','replay','gps'])this.read(k)
+ for(let k of ['parking','network','bikes','arrivals','replay','gps'])this.read(k)
  try{
  const L=await import('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet-src.esm.js')
  if(this.dead)return
@@ -423,4 +510,11 @@ module.exports={
 .city .trip em{font: bold 11px sans-serif;color:#573900;background:#ffcf57;padding:3px 6px;border-radius:6px}
 .city .trip.current{border-color:#d39c24;background:#f8bd2520}
 @media(max-width:820px){.city .simple:not(.fold){max-height:64dvh;padding:10px}.city .simple h1{display:none}.city button.trip{padding:6px 9px}}
+.city .pref{display:flex;gap:4px}
+.city .pref button{flex:1;padding:4px;border-radius:6px;font-size:13px;border:1px solid var(--edge)}
+.city button.trip{padding:6px 10px}
+.city .trip small span{font-weight:600;color:var(--gold)}
+.city .simple:not(.fold){max-height:calc(100dvh - 105px)}
+@media(max-width:820px){.city .simple:not(.fold){max-height:64dvh}}
+.city .fee{display:inline-block;width:50%;margin:4px 0}.city .fee input{width:68px;border:1px solid var(--edge);padding:3px;color:inherit}
 </style>
