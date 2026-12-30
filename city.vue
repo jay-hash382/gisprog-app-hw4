@@ -7,7 +7,7 @@
  <button @click="dark=!dark" title="切換外觀" aria-label="切換外觀">{{dark?'☀':'☾'}}</button><time>{{clock}}</time>
 </header>
 <div ref="map" class="citymap"></div>
-<section class="left" :class="{fold:collapsed}">
+<section ref="panel" class="left" :class="{fold:collapsed,simple:tab===1}">
  <button class="foldbtn" title="收合或展開" @click="collapsed=!collapsed">{{collapsed?'＋':'−'}}</button>
  <div class="eyebrow"><em>TPE · 0{{tab+1}}</em>　{{titles[tab][1]}}</div>
  <h1>{{titles[tab][0]}}</h1>
@@ -15,17 +15,33 @@
  <div class="status" :class="{warn:demo||info.fallback||info.error||tab===4}">{{tab===4?'歷史快照 · 2026/11/23':(demo||info.fallback?'非即時 · 快照 ':info.error?'更新異常 ':'TDX · ')+(info.time||'載入中')}}</div>
  <small v-if="info.error">{{info.error}}</small>
  <div v-if="tab===1 || tab===3">
-  <div class="inputs"><button @click="pick='a'" :class="{gold:pick==='a'}">A</button><input v-model="from" @focus="pick='a';search='a'" @input="search='a'" @keyup.enter="chooseFirst" placeholder="捷運、出口、站名"/><button title="交換" @click="swap">⇅</button></div>
-  <div class="inputs"><button @click="pick='b'" :class="{gold:pick==='b'}">B</button><input v-model="to" @focus="pick='b';search='b'" @input="search='b'" @keyup.enter="chooseFirst" placeholder="選擇目的地"/><button title="收藏行程" @click="save">☆</button></div>
-  <div class="found" v-if="search"><button @click="address">以地址或地標搜尋 OSM ↗</button><button v-for="(v,i) in matches" :key="i" @click="choose(v)">{{v[0]}}</button><button @click="search=''">關閉搜尋</button></div>
-  <small>點地圖設定 {{pick==='a'?'起點 A':'終點 B'}} · {{a[0]}} → {{b[0]}}</small>
+  <div class="inputs"><button @click="pick='a'" :class="{gold:pick==='a'}">起</button><input v-model="from" aria-label="起點" @focus="$event.target.select();pick='a';search='a'" @input="search='a'" @keyup.enter="chooseFirst" placeholder="捷運、出口、站名"/><button title="交換" @click="swap">⇅</button></div>
+  <div class="inputs"><button @click="pick='b'" :class="{gold:pick==='b'}">終</button><input v-model="to" aria-label="目的地" @focus="$event.target.select();pick='b';search='b'" @input="search='b'" @keyup.enter="chooseFirst" placeholder="選擇目的地"/><button title="收藏行程" @click="save">☆</button></div>
+  <div class="found" v-if="search"><button @click="address">以地址或地標搜尋 OSM ↗</button><button v-for="(v,i) in matches" :key="i" @click="choose(v)">{{v[0]}}</button><button @click="search='';from=a[0];to=b[0]">關閉搜尋</button></div>
+  <template v-if="tab===1">
+  <small>點地圖選{{pick==='a'?'起點':'目的地'}} · 點方案看路線示意</small>
+  <p v-if="from!==a[0]||to!==b[0]">請選取搜尋結果以更新行程。</p>
+  <template v-else-if="rows.length">
+   <div class="alertB" v-if="closest&&closest.d<=radius&&closest.r[4]===0">最近的 {{closest.r[1]}} 沒車，已跳過</div>
+   <div class="climate">{{rainTest?'模擬下雨':mm==null?'未計降雨':'起點降雨 '+mm+' mm'}} · {{terrain<0?'缺坡度資料':'站旁最大坡度 '+terrain.toFixed(1)+'°'}}{{terrain>=5?' 偏陡':''}}</div>
+   <button v-for="(p,i) in plans" :key="p.id" class="trip" :class="{current:p.id===chosen.id}" :disabled="!p.pts" @click="choice=p.id;draw()">
+   <b>{{p.title}} <em v-if="!i">推薦</em></b><strong>{{p.pts?'約 '+p.time+' 分':'—'}}</strong>
+   <small>{{p.note}}</small><small v-if="!i&&p.id!==0&&(wet||terrain>=5)">{{wet?'雨天優先減少露天移動':'站旁較陡，降低騎車優先度'}}</small><small v-if="p.id===chosen.id">{{p.detail}}</small></button>
+   <small>{{busStamp}} · 粗估，非導航</small>
+  </template>
+  <details><summary>調整偏好與估算方式</summary>
+  <label><input type="checkbox" v-model="rainTest"/> 模擬下雨</label>
+  <p>步行、單車直線 × 1.25，時速 4.5、13.8 km。公車站間折線 × 1.15，時速 15 km。無預估或趕不上時假設等 8 分，未核對末班。快照時間不同，只供試算。</p>
+  <p>排序以分鐘為基礎。低於 3 輛或格加 4 分，站旁坡度達 5° 加 8 分，降雨時騎車加 15 分、步行段加 55%。這些偏好不改變時間。坡度取有資料的借還站，非沿路坡度。即時模式使用 Open-Meteo 起點附近降水估計。</p>
+  </details></template>
+  <details :open="tab===3"><summary>範圍與詳細路線</summary>
   <div class="tools"><button v-for="n in [300,500,800]" :key="n" :class="{gold:radius===n}" @click="radius=n">{{n}} m</button><button @click="safe=!safe" :class="{gold:safe}">優先餘裕</button></div>
   <p v-if="tab===1">起點可借 {{options.rent.length}} 站 · 終點可還 {{options.ret.length}} 站</p>
   <button class="action" @click="fit();collapsed=!wide">查看兩端範圍 ↗</button>
   <button class="action" v-if="tab===1&&options.pair" :disabled="busy" @click="road(false)">查步行＋騎車路網 ↗</button>
   <button class="action" :disabled="busy" @click="road(true)">查全程步行 ↗</button>
   <label>希望抵達　<input type="time" v-model="deadline"/></label><p>{{departure}}</p>
-  <small>{{routeNote}}</small>
+  <small>{{routeNote}}</small></details>
  </div>
  <template v-else-if="tab===4">
    <p>11 月 23 日 · 13 份觀測</p><div class="big">{{frame[0]}}</div>
@@ -54,7 +70,7 @@
  <p v-if="notice">{{notice}}</p>
  </template>
 </section>
-<aside :class="{open:open}">
+<aside v-if="tab!==1" :class="{open:open}">
  <button class="handle" @click="open=!open">{{open?'收合 ↓':'查看 '+titles[tab][0]+' 詳情 ↑'}}</button>
  <template v-if="open||wide">
  <article v-if="selected"><h4>{{selected[0]}}<button @click="selected=null">×</button></h4>
@@ -101,7 +117,7 @@
 <script>
 module.exports={
  data(){return {
- tab:0,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
+ choice:-1,mm:null,rainTest:false,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
  icons:[['城市總覽','M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17'],['智慧轉乘','M6 20a3 3 0 1 1 0-6 3 3 0 1 1 0 6M18 10a3 3 0 1 1 0-6 3 3 0 1 1 0 6M9 17h8a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h8'],['自行車','M5 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M19 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M5 16l4-8h7l-5 8H5m6 0L8 5H5m14 11L15 4h3'],['大眾運輸','M5 4Q12 1 19 4v13H5zM5 11h14M8 14h1m6 0h1M9 17l-4 5m10-5 4 5M8 20h8'],['歷史回放','M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2'],['收藏','M6 3h12v18l-6-5-6 5z']],
  titles:[['臺北市','TAIPEI  /  MOBILITY'],['轉乘 Plan B','TRANSFER'],['YouBike 2.0','BIKE SHARE'],['公車 × 捷運','TRANSIT'],['城市回放','REPLAY'],['我的通勤','SAVED TRIPS']],
  fleet:[],district:'全市',filter:'所有站',info:{},rows:[],net:{metro:[],exits:[],stops:{},height:{}},bus:[],frames:[],idx:0,playing:false,keyword:'',search:'',pick:'a',safe:false,radius:500,
@@ -109,6 +125,29 @@ module.exports={
  show:{bike:true,metro:true,exit:false,bus:false},layerNames:{bike:'單車',metro:'捷運',exit:'出口',bus:'公車'}
  }},
  computed:{
+ closest(){return this.activeRows.map(r=>({r,d:this.dist(this.a,this.pt(r))})).sort((x,y)=>x.d-y.d)[0]},
+ wet(){return this.rainTest||this.mm>0},
+ terrain(){return Math.max(-1,...(this.options.pair||[]).map(v=>this.net.height[v.row[0]]?.[1]??-1))},
+ plans(){
+ const walk=m=>Math.ceil(m*1.25/75),rain=this.wet,steep=this.terrain>=5
+ const time=walk(this.dist(this.a,this.b))
+ let out=[{id:2,title:'步行',time,score:time+(rain?time*.55:0),note:'全程步行 · 不用等車',pts:[this.a,this.b]}]
+ let pair=this.options.pair
+ if(pair){
+ let [x,y]=pair,p=this.pt(x.row),q=this.pt(y.row),w=walk(x.d)+walk(y.d),ride=Math.ceil(this.dist(p,q)*1.25/230),t=w+ride+2,low=Math.min(x.qty,y.qty)<3
+ out.push({id:0,title:'YouBike',time:t,score:t+(low?4:0)+(steep?8:0)+(rain?15+w*.55:0),note:'走 '+w+' · 騎 '+ride+' · 借還 2 分'+(low?' · 餘量低':''),detail:x.row[1]+'（'+x.qty+' 輛） → '+y.row[1]+'（'+y.qty+' 格）',pts:[this.a,p,q,this.b]})
+ }else out.push({id:0,title:'YouBike',score:Infinity,note:'範圍內無可用借還組合'})
+ let bus=this.buses.map(r=>{
+ let stops=this.net.stops[r.key].filter(s=>s[0]>=r.start[0]&&s[0]<=r.end[0]).map(s=>[s[2],s[3],s[4]])
+ let m=stops.slice(1).reduce((n,s,i)=>n+this.dist(stops[i],s),0)
+ let first=walk(this.dist(this.a,stops[0])),w=first+walk(this.dist(this.b,stops.at(-1))),ride=Math.ceil(m*1.15/250)
+ let eta=this.bus[2]?.[r.start[1]],guess=eta==null||eta<first*60,wait=guess?8:Math.ceil(eta/60)-first,t=w+wait+ride
+ return {id:1,title:'公車 '+r.name,time:t,score:t+(rain?w*.55:0),note:'走 '+w+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分',detail:r.start[2]+' → '+r.end[2],pts:[this.a,...stops,this.b]}
+ }).sort((a,b)=>a.score-b.score)[0]
+ out.push(bus||{id:1,title:'公車',score:Infinity,note:'範圍內找不到直達公車'})
+ return out.sort((a,b)=>a.score-b.score)},
+ chosen(){return this.plans.find(p=>p.id===this.choice&&p.pts)||this.plans[0]},
+
  frame(){return this.frames[this.idx]||['—',{}]},
  districts(){return [...new Set(Object.values(this.net.districts||{}))].filter(Boolean).sort()},
  visible(){return this.tab!==2?this.rows:this.rows.filter(r=>(this.district==='全市'||this.net.districts?.[r[0]]===this.district)&&(this.filter==='所有站'||(r[6]===1&&({'有車':r[4]>0,'有位':r[5]>0,'空車':r[4]===0,'滿站':r[5]===0})[this.filter])))},
@@ -149,12 +188,23 @@ module.exports={
  if(best)result.push(best)}
  return result.sort((x,y)=>x.walk-y.walk)}
  },
- watch:{
+ watch:{collapsed(){if(this.tab===1)this.fit()},
+ rainTest(){this.choice=-1;this.draw()},mm(){this.draw()},
  gps(){this.read('gps')},bikes(){this.read('bikes')},network(){this.read('network')},replay(){this.read('replay')},arrivals(){this.read('arrivals')},
  show:{deep:true,handler(){this.draw()}},idx(){this.draw()},safe(){this.draw()},radius(){this.fit()},
  pairKey(k){if(this.track&&this.previous!==k){this.change='原組合已改變，請確認新方案';this.previous=k}},
  },
  methods:{
+ rain(){
+ clearTimeout(this.rainTimer);this.mm=null
+ const key=this.rainKey=Symbol()
+ if(this.demo||this.tab!==1)return
+ this.rainTimer=setTimeout(async()=>{
+ try{const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+this.a[1].toFixed(2)+'&longitude='+this.a[2].toFixed(2)+'&current=precipitation',{signal:AbortSignal.timeout(6000)})
+ const value=(await r.json()).current.precipitation
+ if(key===this.rainKey&&Number.isFinite(value))this.mm=value
+ }catch{}},650)
+ },
  async read(key){
  let raw=this[key]
  if(!raw){if(key==='gps')this.fleet=[];if(key==='arrivals')this.bus=[];return}
@@ -170,7 +220,7 @@ module.exports={
  go(i){
  this.mode=i+':'+Number(this.demo)
  if(typeof i==='string')return
- this.tab=i;this.playing=false;this.search='';this.selected=null;this.open=false;this.collapsed=false;this.layers=false;this.notice=''
+ this.$refs.panel?.scrollTo(0,0);this.tab=i;this.choice=-1;this.rain();this.playing=false;this.search='';this.selected=null;this.open=false;this.collapsed=false;this.layers=false;this.notice=''
  this.show.bus=i===3;this.show.exit=i===3;this.show.bike=i!==3
  if(i===1||i===3)this.fit();else{this.map?.setView([25.047,121.539],13);this.draw()}
  },
@@ -191,7 +241,7 @@ module.exports={
  }catch{this.notice='地址未找到，請改用地圖選點。';this.search=''}},
  chooseFirst(){if(this.matches.length)this.choose(this.matches[0])},
  choose(v){if(this.search==='k'){this.keyword=v[0];this.select(v);this.map?.setView(this.ll(v),16)}else this.setPoint(v,this.search);this.search=''},
- setPoint(v,k){this[k]=v.slice(0,3);this.from=this.a[0];this.to=this.b[0];this.pick=k==='a'?'b':'a';this.track=false;this.go(this.tab===3?3:1)},
+ setPoint(v,k){this.search="";this[k]=v.slice(0,3);this.from=this.a[0];this.to=this.b[0];this.pick=k==='a'?'b':'a';this.track=false;this.go(this.tab===3?3:1)},
  swap(){let v=this.a;this.a=this.b;this.b=v;this.setPoint(this.a,'a')},
  restore(v){this.b=v[1];this.setPoint(v[0],'a')},
  save(){if(!this.saved.some(s=>JSON.stringify(s)===JSON.stringify([this.a,this.b])))this.saved.push([this.a,this.b]);this.persist();this.notice='已收藏這趟行程'},
@@ -199,11 +249,11 @@ module.exports={
  persist(){try{localStorage.setItem('pb-trips',JSON.stringify(this.saved))}catch{this.notice='瀏覽器未允許儲存'}},
  locate(){if(!navigator.geolocation){this.notice='此裝置不支援定位';return}
  navigator.geolocation.getCurrentPosition(p=>this.setPoint(['目前位置',p.coords.latitude,p.coords.longitude],'a'),()=>this.notice='無法定位，請在地圖點選起點。',{timeout:9000})},
- select(p){this.selected=p;this.open=true},
+ select(p){if(this.tab===1){this.setPoint(p,this.pick);return}this.selected=p;this.open=true},
  station(r){let h=this.net.height[r[0]]
  this.select([...this.pt(r),(r[6]===1?'借 '+(r[4]??'—')+' 輛 · 還 '+(r[5]??'—')+' 格':'暫停或未知')+(h?' · 地形 '+(h[0]??'—')+' m ／ '+(h[1]??'—')+'°':'')])
  this.map?.setView([r[2],r[3]],16)},
- fit(){this.routeNote='';this.draw();this.map?.fitBounds([this.ll(this.a),this.ll(this.b)],{paddingTopLeft:this.wide?[Math.min(385,innerWidth*.35),60]:[38,this.collapsed?70:Math.floor(innerHeight*.46)],paddingBottomRight:this.wide?[Math.min(355,innerWidth*.32),65]:[38,90],maxZoom:15})},
+ fit(){this.routeNote='';this.draw();this.map?.fitBounds([this.ll(this.a),this.ll(this.b)],{paddingTopLeft:this.wide?[Math.min(435,innerWidth*.48),60]:[38,this.collapsed?110:this.tab===1?Math.min(innerHeight-140,Math.floor(innerHeight*.64)+80):Math.floor(innerHeight*.46)],paddingBottomRight:this.wide?[this.tab===1?55:Math.min(355,innerWidth*.32),65]:[38,90],maxZoom:15})},
  busPath(r){let pts=this.net.stops[r.key].filter(s=>s[0]>=r.start[0]&&s[0]<=r.end[0]).map(s=>[s[3],s[4]])
  this.draw();this.L.polyline(pts,{color:'#146e85',weight:4,dashArray:'5 6'}).addTo(this.group);this.map.fitBounds(pts,{padding:[50,50]});this.notice=r.name+' · '+pts.length+' 站，站序示意';this.open=false},
  async weather(){try{let c=this.map.getCenter();let res=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+c.lat.toFixed(3)+'&longitude='+c.lng.toFixed(3)+'&current=temperature_2m,precipitation,wind_speed_10m&timezone=Asia%2FTaipei')
@@ -248,18 +298,17 @@ module.exports={
  for(let [p,label,col] of [[this.a,'A','#ad7010'],[this.b,'B','#056f83']]){
  L.circle(this.ll(p),{radius:this.radius,color:col,weight:1,fillOpacity:.08,interactive:false}).addTo(g)
  L.marker(this.ll(p),{icon:L.divIcon({className:'pb-pin',html:label,iconSize:[30,30]})}).addTo(g)}
- if(this.tab===1&&this.options.pair){
- let pts=[this.ll(this.a),...this.options.pair.map(v=>this.ll(this.pt(v.row))),this.ll(this.b)]
+ if(this.tab===1){let pts=this.chosen.pts.map(v=>this.ll(v))
  L.polyline(pts,{color:'#056583',weight:3,dashArray:'4 8',interactive:false}).addTo(g)}
- if(this.tab===1&&this.options.pair)for(let v of this.options.pair)dot([v.row[2],v.row[3]],'#fc4',10,()=>this.station(v.row))}
+ if(this.tab===1&&this.chosen.id===0&&this.options.pair)for(let v of this.options.pair)dot([v.row[2],v.row[3]],'#fc4',10,()=>this.station(v.row))}
  }
  },
  async mounted(){
  this.tab=+this.mode.split(':')[0];this.demo=this.mode.endsWith(':1');this.gen=0
  try{this.saved=JSON.parse(localStorage.getItem('pb-trips')||'[]')}catch{}
- this.size=()=>{this.wide=innerWidth>820;this.map?.invalidateSize()}
- this.size();window.addEventListener('resize',this.size)
- this.timer=setInterval(()=>{this.clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Taipei'});if(this.playing)this.idx=(this.idx+1)%13},1000)
+ this.size=()=>{this.wide=innerWidth>820;this.map?.invalidateSize();if(this.map&&this.tab===1)this.fit()}
+ this.rain();this.size();window.addEventListener('resize',this.size)
+ this.wx=setInterval(()=>this.rain(),900000);this.timer=setInterval(()=>{this.clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Taipei'});if(this.playing)this.idx=(this.idx+1)%13},1000)
  for(let k of ['network','bikes','arrivals','replay','gps'])this.read(k)
  try{
  const L=await import('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet-src.esm.js')
@@ -270,11 +319,11 @@ module.exports={
  L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{maxZoom:19,attribution:'© 內政部國土測繪中心'}).addTo(m)
  this.group=L.layerGroup().addTo(m)
  m.on('click',e=>{this.search='';let p=['地圖選點',e.latlng.lat,e.latlng.lng];if([1,3].includes(this.tab))this.setPoint(p,this.pick);else this.select([...p,p[1].toFixed(5)+', '+p[2].toFixed(5)])})
- this.draw();setTimeout(()=>this.map?.invalidateSize(),300)
+ if(this.tab===1)this.fit();else this.draw();setTimeout(()=>this.map?.invalidateSize(),300)
  }catch(e){console.error(e);this.notice='底圖載入失敗，請重新整理'}
  },
- beforeUnmount(){this.dead=true;clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null},
- beforeDestroy(){this.dead=true;clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null}
+ beforeUnmount(){clearTimeout(this.rainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null},
+ beforeDestroy(){clearTimeout(this.rainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null}
 }
 </script>
 <style>
@@ -361,4 +410,17 @@ module.exports={
 .city .leaflet-tile-pane{filter:saturate(.48) contrast(.78) brightness(1.06) sepia(.11)}
 .city .leaflet-overlay-pane canvas{filter:drop-shadow(0 0 3px #e9a74630)}
 .city .metrics .big{font-size:clamp(30px,3.2vw,43px)}
+.city .simple:not(.fold){width:min(395px,calc(100% - 20px));padding:16px}
+.city .simple h1{font-size:22px;line-height:1.15;margin:5px 0}
+.city .simple .eyebrow{display:none}
+.city .simple .status{margin:6px 0;padding-bottom:6px}
+.city .alertB{color:#aa4818;background:#ffebcf;padding:5px 8px;font-size:13px;margin-top:6px}
+.city .climate,.city summary{font-size:13px;margin:7px 0;color:var(--muted)}
+.city summary{cursor:pointer}
+.city button.trip{width:100%;display:grid;grid-template-columns:1fr auto;text-align:left;border:1px solid var(--edge);padding:9px 11px;margin:5px 0;border-radius:10px}
+.city .trip small{grid-column:1/-1;line-height:1.45}
+.city .trip strong{font-size:16px}
+.city .trip em{font: bold 11px sans-serif;color:#573900;background:#ffcf57;padding:3px 6px;border-radius:6px}
+.city .trip.current{border-color:#d39c24;background:#f8bd2520}
+@media(max-width:820px){.city .simple:not(.fold){max-height:64dvh;padding:10px}.city .simple h1{display:none}.city button.trip{padding:6px 9px}}
 </style>

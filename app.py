@@ -484,7 +484,7 @@ def 城市(bikes: str, network: str, replay: str, arrivals: str, gps: str, mode:
 @solara.component
 def Page():
     solara.Title("轉乘 Plan B")
-    模式, 設定 = solara.use_state("0:1" if not tdx.即時模式 else "0:0")
+    模式, 設定 = solara.use_state("1:1" if not tdx.即時模式 else "1:0")
     分頁, 展示值 = 模式.split(":")
     展示 = 展示值 == "1" or not tdx.即時模式
     tick = use_定時檢查()
