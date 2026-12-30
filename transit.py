@@ -79,7 +79,10 @@ def vehicles(data):
         try:
             y, x = float(r['Latitude']), float(r['Longitude'])
             if int(r['RouteID']) > 0 and 24.92 < y < 25.23 and 121.4 < x < 121.69:
-                points.append([str(r['RouteID']), y, x, r['DataTime']])
+                if str(r.get('DutyStatus')) == '1':
+                    speed = str(r.get('Speed', ''))
+                    points.append([str(r['RouteID']), y, x, r['DataTime'],
+                                   int(speed) if speed.isdigit() and int(speed) <= 130 else None])
         except (TypeError, ValueError, KeyError):
             continue
     return points
@@ -133,3 +136,52 @@ def parking(snapshot):
         reason = '更新失敗' if failed else '超過 15 分鐘'
         return pack([lots, {}, reason + '，僅供參考', spaces, label])
     return pack([lots, spaces, '更新 ' + label])
+
+
+@lru_cache(maxsize=1)
+def road_file():
+    return json.loads(gzip.decompress((ROOT / 'curb.json.gz').read_bytes()))
+
+
+def parse_roads(raw, coords):
+    import xml.etree.ElementTree as ET
+    from io import BytesIO
+    rows = []
+    for _, item in ET.iterparse(BytesIO(raw)):
+        if item.tag != 'ROAD':
+            continue
+        get = item.findtext
+        key = get('roadSegID')
+        try:
+            total = int(get('roadSegTotalValue'))
+            free = int(get('roadSegAvail'))
+            if total > 0 and key and get('roadSegCarType') == '1':
+                rows.append([get('roadSegName') or key, *coords.get(key, [None, None, '']),
+                             total, free if 0 <= free <= total else None,
+                             get('roadSegFee'), get('roadSegtimeStart'), get('roadSegtimeEnd'),
+                             get('roadSegUpdatetime'), key])
+        except (ValueError, TypeError):
+            pass
+        item.clear()
+    if not rows:
+        raise ValueError('無路段資料')
+    return rows
+
+
+def roadside(snapshot):
+    from xml.etree.ElementTree import ParseError
+    coords, sample = road_file()
+    if snapshot:
+        return pack(['歷史快照', sample])
+    with lock:
+        if time.monotonic() >= retry.get('curb', 0):
+            try:
+                r = requests.get('https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_roadquery.xml',
+                                 timeout=(3, 10))
+                r.raise_for_status()
+                last['curb'] = parse_roads(r.content, coords)
+                last['curb_label'] = '市府回報'
+            except (OSError, ValueError, ParseError):
+                last['curb_label'] = '更新失敗 · ' + ('上次回報' if 'curb' in last else '歷史快照')
+            retry['curb'] = time.monotonic() + 120
+        return pack([last['curb_label'], last.get('curb', sample)])

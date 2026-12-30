@@ -476,7 +476,7 @@ def 原頁(初始, 強制):
         即時頁(展示)
 
 @solara.component_vue("city.vue")
-def 城市(parking: str, bikes: str, network: str, replay: str, arrivals: str, gps: str, mode: str,
+def 城市(curb: str, parking: str, bikes: str, network: str, replay: str, arrivals: str, gps: str, mode: str,
        on_mode=None, offline: bool = True):
     pass
 
@@ -489,7 +489,7 @@ def Page():
     展示 = 展示值 == "1" or not tdx.即時模式
     tick = use_定時檢查()
     if 分頁 in ("bike", "history"):
-        solara.Button("← 轉乘 Plan B", on_click=lambda: 設定("0:" + 展示值))
+        solara.Button("← 轉乘 Plan B", on_click=lambda: 設定("1:" + 展示值))
         原頁("歷史" if 分頁 == "history" else "即時", 展示)
     else:
         地圖頁(tick, 分頁, 展示, 模式, 設定)
@@ -498,14 +498,17 @@ def Page():
 @solara.component
 def 地圖頁(tick, 分頁, 展示, 模式, 設定):
     歷史 = 分頁 == "4"
-    車況 = solara.use_memo(lambda: transit.bikes(tdx.取得即時資料("Taipei", 展示 or 歷史)),
-                          [tick if not 歷史 else 0, 展示, 歷史])
+    車況 = solara.use_memo(lambda: transit.bikes(tdx.取得即時資料("Taipei", 展示 or 分頁 not in ("1", "2"))),
+                          [tick if 分頁 in ("1", "2") else 0, 展示, 分頁 in ("1", "2")])
     公車 = 分頁 in ("1","3")
     班次 = solara.use_memo(lambda: transit.arrivals(展示) if 公車 else "",
                           [tick if 公車 else 0, 展示, 公車])
     車輛 = solara.use_memo(lambda: transit.arrivals(展示, True) if 分頁 == "3" else "",
                           [tick if 分頁 == "3" else 0, 展示, 分頁 == "3"])
-    車位 = solara.use_memo(lambda: transit.parking(展示) if 分頁 == "1" else "",
-                          [tick if 分頁 == "1" else 0, 展示, 分頁 == "1"])
-    城市(parking=車位, gps=車輛, bikes=車況, network=transit.network(), replay=transit.replay() if 歷史 else "",
+    停車頁 = 分頁 in ("1", "7")
+    車位 = solara.use_memo(lambda: transit.parking(展示) if 停車頁 else "",
+                          [tick if 停車頁 else 0, 展示, 停車頁])
+    路邊 = solara.use_memo(lambda: transit.roadside(展示) if 分頁 == "8" else "",
+                          [tick if 分頁 == "8" else 0, 展示, 分頁 == "8"])
+    城市(curb=路邊, parking=車位, gps=車輛, bikes=車況, network=transit.network(), replay=transit.replay() if 歷史 else "",
        arrivals=班次, mode=模式, on_mode=設定, offline=not tdx.即時模式)

@@ -1,12 +1,54 @@
 <template>
-<div class="city" :class="{night:dark}">
+<div class="city" :class="{night:dark,observing:atlas}">
 <header>
  <b class="brand"><svg width="27" height="27" viewBox="0 0 32 32"><path d="M5 25V12Q5 6 11 6H25M10 25L24 11" stroke="#cc8f19" stroke-width="3" fill="none"/><g fill="currentColor"><circle cx="5" cy="25" r="4"/><circle cx="25" cy="6" r="4"/><circle cx="24" cy="11" r="3"/></g></svg>轉乘 Plan B</b>
- <nav><button v-for="(item,i) in icons" :key="i" :aria-label="item[0]" :title="item[0]" :class="{active:tab===i}" @click="go(i)"><svg viewBox="0 0 24 24"><path :d="item[1]"/></svg></button></nav>
+ <nav><button v-for="item in menus" :key="item[0]" :aria-label="item[1]" :title="item[1]" :class="{active:tab===item[0]}" @click="go(item[0])"><svg viewBox="0 0 24 24"><path :d="item[2]"/></svg><span>{{item[1]}}</span></button></nav>
  <span class="spacer"></span><button class="mode" :class="{gold:demo}" @click="toggle" :disabled="offline">{{demo?'快照展示':'切換快照'}}</button>
  <button @click="dark=!dark" title="切換外觀" aria-label="切換外觀">{{dark?'☀':'☾'}}</button><time>{{clock}}</time>
 </header>
 <div ref="map" class="citymap"></div>
+<template v-if="atlas">
+ <div class="veil"></div>
+ <div class="digest" :style="{'--accent':report.color}">
+ <button class="foldbtn" @click="compact=!compact">{{compact?'＋':'−'}}</button>
+ <div class="slug">{{report.code}}　/　TAIPEI</div>
+ <h2>{{report.name}}</h2>
+ <template v-if="!compact">
+ <div class="facets"><span>臺北市</span><input v-model.trim="query" placeholder="搜尋名稱" aria-label="搜尋名稱" @keyup.enter="firstMatch"/>
+ <button @click="resetData">重設</button></div>
+ <div class="stamp">{{report.stamp}}</div>
+ <div class="figures"><div v-for="(m,i) in report.metrics" :key="i">{{m[0]}}<b>{{m[1]}}</b></div></div>
+ <p>{{report.note}}</p>
+ <div v-if="report.bins" class="speed"><div v-for="b in report.bins" :key="b[0]" :style="{borderColor:b[2]}">{{b[0]}}<br>{{b[1]}}</div></div>
+ <div class="facets">
+ <button v-for="(v,i) in report.filters" :key="i" @click="facet=i;focusItem=null;paint()" :class="{on:facet===i}">{{v}}</button>
+ <button v-if="tab===8" @click="nearMe">◎ 我附近</button>
+ <select v-if="tab===2" v-model="district" @change="paint"><option>全市</option><option v-for="d in districts" :key="d">{{d}}</option></select>
+ </div>
+ <div class="scale" v-if="tab!==6" :style="{transform:tab===2||tab===3?'scaleX(-1)':'none'}"></div>
+ <p>{{report.key}}</p><small>{{report.source}}</small>
+ <div v-if="tab===2" class="facets"><button @click="go(4)">歷史回放</button><button @click="go('bike')">站點清單</button></div>
+ <div v-if="report.zones" class="zones"><button v-for="z in report.zones" :key="z[0]" @click="query=z[0]">{{z[0]}} <meter min="0" max="100" :value="z[1]"></meter> {{z[1]}}%</button></div>
+ <p v-if="notice">{{notice}}</p>
+ </template>
+ </div>
+ <div ref="rank" class="boards" :class="{raised:open}">
+ <button class="lift" @click="open=!open">{{open?'收起 ↓':'查看排行與詳情 ↑'}}</button>
+ <div v-if="focusItem" class="board spotlight"><button class="foldbtn" @click="focusItem=null;paint()">×</button>
+ <h3>{{focusItem.name}}</h3><p>{{focusItem.detail}}</p>
+ <button v-if="focusItem.pos" @click="setPoint([focusItem.name,...focusItem.pos],'b')">設為轉乘目的地 →</button></div>
+ <div v-for="(block,k) in report.groups" :key="k" class="board">
+ <h3>{{block[0]}} <span>{{block[1].length.toLocaleString()}} {{block[2]}}</span></h3>
+ <div class="scrollset">
+ <button v-for="(row,j) in block[1].slice(0,limit)" :key="j" @click="inspectRow(row)" :class="{picked:focusItem&&focusItem.name===row.name}">
+ <i :style="{background:row.color}"></i><span>{{row.name}} <small>{{row.area}}</small></span><b>{{row.value}}</b></button>
+ <button v-if="block[1].length>limit" @click="limit+=50">顯示更多 ↓</button>
+ <p v-if="!block[1].length">{{block[3]||'沒有符合的資料'}}</p></div>
+ </div>
+ </div>
+</template>
+<template v-else>
+
 <section ref="panel" class="left" :class="{fold:collapsed,simple:tab===1}">
  <button class="foldbtn" title="收合或展開" @click="collapsed=!collapsed">{{collapsed?'＋':'−'}}</button>
  <div class="eyebrow"><em>TPE · 0{{tab+1}}</em>　{{titles[tab][1]}}</div>
@@ -51,6 +93,7 @@
   <p>假設自備車在起點。汽機車距離用直線 × 1.35，時速 21、23.4 km，停車 5、3 分。格數只加總有回報的場站，未含所有路邊格。未計塞車、單行道、費率及車種禁行。</p>
   <p>低於 3 輛或格視為餘量低，站旁地形達 5° 提醒。即時模式用 Open-Meteo 起點降水估計。快照日期不同，只供試算。</p>
   </details></template>
+  <button v-if="tab===1" @click="go(5)">我的收藏 →</button>
   <details :open="tab===3"><summary>範圍與詳細路線</summary>
   <div class="tools"><button v-for="n in [300,500,800]" :key="n" :class="{gold:radius===n}" @click="radius=n">{{n}} m</button><button @click="safe=!safe" :class="{gold:safe}">優先餘裕</button></div>
   <p v-if="tab===1">起點可借 {{options.rent.length}} 站 · 終點可還 {{options.ret.length}} 站</p>
@@ -123,7 +166,8 @@
  <div class="spread" v-for="(v,i) in saved" :key="i"><button class="line" @click="restore(v)">{{v[0][0]}} → {{v[1][0]}}</button><button @click="remove(i)">刪除</button></div></article>
  </template>
 </aside>
-<div class="legend" v-if="tab!==4&&tab!==1"><span>可借</span><i></i> 0　1–2　3–9　10+　灰：停用／未知</div>
+</template>
+<div class="legend" v-if="!atlas&&tab!==4&&tab!==1"><span>可借</span><i></i> 0　1–2　3–9　10+　灰：停用／未知</div>
 <div v-if="help" class="explain"><button @click="help=false">關閉 ×</button><h2>資料與使用限制</h2>
 <p>TDX 臺北市 YouBike｜{{info.first}} ～ {{info.time}}（UTC+8）。即時模式每 10 分鐘最多更新一次，快照非即時。合計只計營運中有效數值。車輛與空位無法預留。</p>
 <p>捷運代表點來自 2026/10/23 課堂 TDX 資料。臺北市資料大平臺提供出口、站序與到站預估。公車依同路線同方向的先後站序搜尋，可能有區間車與停駛，未保證趕得上。示意線不代表道路。</p>
@@ -134,6 +178,7 @@
 <script>
 module.exports={
  data(){return {
+ road:[],facet:0,query:'',compact:false,focusItem:null,limit:40,previousBikes:{},
  cost:[null,null,0,null,null,null],offset:0,pref:"一般",car:true,scooter:true,lots:[[],{},"讀取中"],choice:-1,mm:null,rainTest:false,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
  icons:[['城市總覽','M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17'],['智慧轉乘','M6 20a3 3 0 1 1 0-6 3 3 0 1 1 0 6M18 10a3 3 0 1 1 0-6 3 3 0 1 1 0 6M9 17h8a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h8'],['自行車','M5 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M19 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M5 16l4-8h7l-5 8H5m6 0L8 5H5m14 11L15 4h3'],['大眾運輸','M5 4Q12 1 19 4v13H5zM5 11h14M8 14h1m6 0h1M9 17l-4 5m10-5 4 5M8 20h8'],['歷史回放','M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2'],['收藏','M6 3h12v18l-6-5-6 5z']],
  titles:[['臺北市','TAIPEI  /  MOBILITY'],['轉乘 Plan B','TRANSFER'],['YouBike 2.0','BIKE SHARE'],['公車 × 捷運','TRANSIT'],['城市回放','REPLAY'],['我的通勤','SAVED TRIPS']],
@@ -142,14 +187,92 @@ module.exports={
  show:{bike:true,metro:true,exit:false,bus:false},layerNames:{bike:'單車',metro:'捷運',exit:'出口',bus:'公車'}
  }},
  computed:{
- rail(){
- const lines=[
+ menus(){return [[1,'智慧轉乘',this.icons[1][1]],[2,'YouBike',this.icons[2][1]],[3,'公車','M4 18V6Q4 3 8 3H16Q20 3 20 6V18ZM4 13H20M7 16H8M16 16H17M7 18V21M17 18V21M9 6H15'],[6,'捷運',this.icons[3][1]],[7,'停車場','M3 3H21V21H3ZM9 17V7H13A3 3 0 1 1 13 13H9'],[8,'路邊停車','M3 2V22M21 2V22M7 8H17L19 16H5ZM8 8L9 5H15L16 8M6 16V19M18 16V19M8 12H9M15 12H16']]},
+ metroLines(){return [
  ['文湖','動物園 木柵 萬芳社區 萬芳醫院 辛亥 麟光 六張犁 科技大樓 大安 忠孝復興 南京復興 中山國中 松山機場 大直 劍南路 西湖 港墘 文德 內湖 大湖公園 葫洲 東湖 南港軟體園區 南港展覽館'],
  ['板南','龍山寺 西門 台北車站 善導寺 忠孝新生 忠孝復興 忠孝敦化 國父紀念館 市政府 永春 後山埤 昆陽 南港 南港展覽館'],
  ['淡水信義','廣慈/奉天宮 象山 台北101/世貿 信義安和 大安 大安森林公園 東門 中正紀念堂 台大醫院 台北車站 中山 雙連 民權西路 圓山 劍潭 士林 芝山 明德 石牌 唭哩岸 奇岩 北投 復興崗 忠義 關渡'],
  ['新北投支','新北投 北投'],
  ['松山新店','景美 萬隆 公館 台電大樓 古亭 中正紀念堂 小南門 西門 北門 中山 松江南京 南京復興 台北小巨蛋 南京三民 松山'],
  ['中和新蘆','古亭 東門 忠孝新生 松江南京 行天宮 中山國小 民權西路 大橋頭']]
+},
+ atlas(){return [2,3,6,7,8].includes(this.tab)},
+ report(){
+ const f=this.facet,t=this.tab,num=n=>n.toLocaleString('en-US'),sum=(a,k)=>a.reduce((v,r)=>v+(r[k]||0),0)
+ const hit=s=>String(s).toLowerCase().replaceAll('臺','台').includes(this.query.toLowerCase().replaceAll('臺','台'))
+ const ramp=x=>x==null?'#a3a9b2':x>=.95?'#ec3746':x>=.8?'#fa8345':x>=.5?'#f3c758':x>=.25?'#79cdb2':'#42add7'
+ const d={items:[],metrics:[],groups:[],filters:[],color:'#168673'}
+ const ratio=(n,total)=>total?Math.round(100*n/total)+'%':'—'
+ if(t===2){
+ const all=this.rows.filter(r=>hit(r[1])&&(this.district==='全市'||this.district===this.net.districts?.[r[0]])).map(r=>{
+ let [id,name,y,x,n,a,status]=r,ok=status===1&&n!=null&&a!=null&&n>=0&&a>=0,total=n+a,area=this.net.districts?.[id]||''
+ const diff=ok&&this.previousBikes[id]!=null?n-this.previousBikes[id]:null
+ return {name,area,pos:[y,x],n:ok?n:null,a:ok?a:null,diff,total,value:ok?n+' / '+total:'—',size:Math.min(12,2+Math.sqrt(total||0)*.75),color:ramp(ok&&total?a/total:null),detail:area+(ok?' · 可借 '+n+' 輛 · 可還 '+a+' 格':' · 停用或缺值')}})
+ const empty=all.filter(r=>r.n===0).sort((a,b)=>b.total-a.total),full=all.filter(r=>r.a===0).sort((a,b)=>b.total-a.total)
+ const change=all.filter(r=>r.diff).sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)).map(r=>({...r,value:(r.diff>0?'+':'')+r.diff}))
+ return {...d,name:'YouBike 2.0',code:'BIKE SHARE',color:'#ac8104',stamp:(this.demo||this.info.fallback?'歷史快照 · ':this.info.error?'更新異常 · ':'TDX · ')+(this.info.time||'讀取中'),
+ items:[all,empty,full,all.filter(r=>r.n>0),all.filter(r=>r.a>0)][f]||all,metrics:[['可借車輛',num(sum(all,'n'))],['可還空位',num(sum(all,'a'))]],
+ note:all.length+' 站　·　空車 '+empty.length+'　·　滿站 '+full.length,filters:['全部','空車','滿站','有車','有位'],key:'少車 → 多車　圓大小為可借與可還合計，灰色為停用或未知。',source:'交通部 TDX ｜ 變化量為兩次回報之差，含調度影響。',
+ groups:[['無車可借',empty,'站'],['無位可還',full,'站'],['可借車數變化',change,'站','等待下一筆不同時間的車況，或尚無變化。']]}
+ }
+ if(t===3){
+ const grouped=new Map(),items=[]
+ for(const [id,y,x,time,v] of this.fleet[2]||[]){
+ const name=this.net.gpsNames?.[id]||'路線 '+id
+ if(!hit(name))continue
+ const row={name,pos:[y,x],v,color:ramp(v==null?null:v===0?1:v<8?.85:v<18?.65:v<30?.4:0),size:4,value:v==null?'—':v+' km/h',detail:'GPS 回報 '+time+' · '+(v==null?'未回報速度':v+' km/h')}
+ items.push(row);if(!grouped.has(name))grouped.set(name,[]);grouped.get(name).push(row)}
+ const list=[...grouped].map(([name,rows])=>({...rows[0],value:rows.length+' 輛',count:rows.length,detail:rows.length+' 輛回報 · 線條按站序連接，非實際軌跡。'})).sort((a,b)=>b.count-a.count)
+ const speed=items.filter(r=>r.v!=null)
+ const bins=[['停',0,0],['1–7',1,7],['8–17',8,17],['18–29',18,29],['30+',30,130]].map(([name,lo,hi])=>[name,speed.filter(r=>r.v>=lo&&r.v<=hi).length,ramp(lo===0?1:lo<8?.85:lo<18?.65:lo<30?.4:0)])
+ const selected=this.focusItem?.name
+ return {...d,bins,name:'公車動態',code:'CITY BUSES · GPS',items:selected?items.filter(r=>r.name===selected):items,
+ metrics:[['GPS 回報',num(items.length)],['平均 km/h',speed.length?(sum(speed,'v')/speed.length).toFixed(1):'—'],['路線',list.length]],
+ stamp:this.fleet.length?(this.fleet[1]?'市府回報 ':'歷史快照 ')+this.fleet[0]:'讀取中',note:'停止 '+speed.filter(r=>!r.v).length+' 輛 · 點選路線查看站序與車輛',key:'停止　 8　 18　 30+ km/h　灰色為缺值',
+ source:'臺北市公運處 ｜ DutyStatus=1、範圍內有效路線的 GPS 回報，未推演車輛位置。',
+ groups:[['回報車輛最多',list,'條'],[selected||'選取路線後顯示車速',selected?grouped.get(selected)||[]:[],'輛','點地圖或排行選取公車。']]}
+ }
+ if(t===6){
+ const hours=[[3,7],[3,4],[3,4.5],[7.5,10],[3,7],[3,4.75]],colors=['#ad772a','#1562b2','#e83957','#e984a4','#11896b','#f29225']
+ const routes=this.metroLines.map(([label,names],i)=>{
+ const path=names.split(' ').map(s=>this.net.metro.find(r=>r[0]===s)).filter(Boolean)
+ const head=hours[i][f]||3,amount=Math.ceil(Math.max(path.length-1,0)*2/head)*2
+ return {name:label+'線',path,color:colors[i],value:head+' 分 · 約 '+amount+' 列',head,amount,detail:path.map(r=>r[0]).join(' → ')}
+ }).filter(r=>hit(r.name+' '+r.detail))
+ const unique=new Map()
+ for(let line of routes)for(let v of line.path)unique.set(v[0],{name:v[0],pos:v.slice(1,3),color:line.color,size:4,value:'站',detail:routes.filter(l=>l.path.includes(v)).map(l=>l.name).join('、')})
+ return {...d,name:'捷運',code:'METRO · HEADWAY',color:'#337eb9',stamp:'班距推演 · 非列車定位',metrics:[['模擬列車',sum(routes,'amount')],['車站',unique.size]],items:[...unique.values()],routes,
+ note:'臺北市內路段 · 雙向模擬，平均每站間 2 分鐘。',filters:['平日尖峰','平日離峰'],key:'以北捷公告班距的代表值或重疊區間估算，未計短線、末班與臨時調度。',source:'臺北捷運公司路線及班距 ｜ TDX 站點 2026/10/23',
+ groups:[['班距與模擬列車',routes,'線'],['車站',[...unique.values()],'站']]}
+ }
+ const street=t===8,prior=!!this.lots[3],values=this.lots[3]||this.lots[1]
+ const stamp=this.road[1]?.find(r=>r[9])?.[9]||''
+ const format=v=>v?v.replace(/(....)(..)(..)T(..)(..)(..)/,'$1/$2/$3 $4:$5:$6'):'—'
+ let all=(street?this.road[1]||[]:this.lots[0]).filter(r=>hit(r[0])||hit(street?r[3]:this.net.areas?.[r[3]]||'')).map(r=>{
+ let [name,y,x,id]=r,area=street?id:this.net.areas?.[id]||'',total=street?r[4]:r[4+f],n=street?r[5]:values[id]?.[f]
+ if(!Number.isInteger(n)||n<0||n>total||!total)n=null
+ let rate=n==null?null:1-n/total
+ return {name,pos:y&&x?[y,x]:null,area,total,n,rate,color:ramp(rate),size:Math.min(13,2+Math.sqrt(total||0)*.65),value:(n==null?'—':num(n))+' / '+num(total),
+ detail:area+' · '+(n==null?'餘位未知':'回報剩 '+n+' 格，使用率 '+ratio(total-n,total))+' · '+(street?[r[6],r[7]+'–'+r[8],format(r[9]),y?'':'無配對座標'].join(' '):r[6]||'費率未提供')}
+ })
+ const valid=all.filter(r=>r.n!=null),free=sum(valid,'n'),total=sum(valid,'total')
+ const top=valid.slice().sort((a,b)=>b.n-a.n),busy=valid.filter(r=>r.rate>=.95).sort((a,b)=>b.total-a.total)
+ let items=street&&f?all.filter(r=>r.n>=(f===2?5:1)):all
+ const unit=street?'段':'場'
+ const info=street?(this.road[0]||'讀取中')+' '+format(stamp):this.lots[2]+(prior?' '+this.lots[4]:'')
+ const zones=street?null:[...new Set(valid.map(r=>r.area))].filter(Boolean).map(name=>{
+ let a=valid.filter(r=>r.area===name)
+ return [name,Math.round(100*(1-sum(a,'n')/sum(a,'total')))]
+ }).sort((a,b)=>b[1]-a[1])
+ return {...d,zones,items:items.filter(r=>r.pos),name:street?'路邊停車':'停車場',code:street?'ON-STREET PARKING':'PARKING AVAILABILITY',color:street?'#178876':'#3287ae',
+ stamp:info,metrics:[['剩餘'+(!street&&f?'機車':'汽車')+'格位',valid.length?num(free):'—']],note:valid.length+' / '+all.length+unit+'有效回報 · 使用率 '+ratio(total-free,total),
+ filters:street?['全部路段','有空位','空位 ≥ 5']:['汽車','機車'],key:'使用率 0% → 100% · 灰色未知 · '+(street?'圓大小為總格數':'柱高依總格數縮放'),
+ source:'臺北市停管處 ｜ '+(street?'以小型車格代表路段。未定位 '+all.filter(r=>!r.pos).length+' 段。':'僅統計有效回報，空位無法預留。'),
+ groups:[['幾近客滿 ≥ 95%',busy,unit],['空位最多',top.filter(r=>r.n>0),unit],['全部'+(street?'路段':'場站'),all,unit]]}
+ },
+
+ rail(){
+ const lines=this.metroLines
  const names=new Map(this.net.metro.map(p=>[p[0],p])),graph=new Map()
  for(let [line,list] of lines){
  let prev
@@ -277,7 +400,9 @@ module.exports={
  if(best)result.push(best)}
  return result.sort((x,y)=>x.walk-y.walk)}
  },
- watch:{offset(){this.choice=-1;this.draw()},cost:{deep:true,handler(){this.choice=-1;this.draw()}},
+ watch:{
+ curb(){this.read('curb')},
+ query(){this.focusItem=null;this.limit=40;this.paint()},offset(){this.choice=-1;this.draw()},cost:{deep:true,handler(){this.choice=-1;this.draw()}},
  parking(){this.read('parking')},pref(){this.choice=-1;this.draw()},car(){this.choice=-1;this.draw()},scooter(){this.choice=-1;this.draw()},collapsed(){if(this.tab===1)this.fit()},
  rainTest(){this.choice=-1;this.draw()},mm(){this.draw()},
  gps(){this.read('gps')},bikes(){this.read('bikes')},network(){this.read('network')},replay(){this.read('replay')},arrivals(){this.read('arrivals')},
@@ -285,6 +410,56 @@ module.exports={
  pairKey(k){if(this.track&&this.previous!==k){this.change='原組合已改變，請確認新方案';this.previous=k}},
  },
  methods:{
+ firstMatch(){let r=this.report.items[0];if(r)this.inspectRow(r)},
+ resetData(){this.facet=0;this.query='';this.district='全市';this.focusItem=null;this.notice='';this.open=false;this.compact=false;this.limit=40;this.map?.setView(this.tab===6?[25.069,121.538]:[25.053,121.54],this.tab===6?12:13);this.paint()},
+ nearMe(){
+ if(!navigator.geolocation){this.notice='無定位功能';return}
+ navigator.geolocation.getCurrentPosition(p=>{
+ if(this.tab!==8)return
+ const m=['',p.coords.latitude,p.coords.longitude]
+ let r=this.report.items.filter(v=>v.n>0).map(v=>({...v,d:this.dist(m,['',...v.pos])})).sort((a,b)=>a.d-b.d)[0]
+ if(r)this.inspectRow({...r,detail:'距路段代表點約 '+Math.round(r.d)+' m · '+r.detail});else this.notice='目前沒有符合的已定位路段'
+ },()=>this.notice='未取得定位權限')},
+ inspectRow(r){
+ this.focusItem=r;this.open=true;this.$nextTick(()=>this.$refs.rank?.scrollTo(0,0));this.compact=!this.wide
+ if(r.pos)this.map?.setView(r.pos,Math.max(15,this.map.getZoom()))
+ if(r.path?.length)this.map?.fitBounds(r.path.map(v=>this.ll(v)),{padding:[50,70],maxZoom:14})
+ this.paint()
+ },
+ paint(){
+ clearInterval(this.trainTimer)
+ if(!this.map||!this.atlas)return
+ const L=this.L,g=this.group,tab=this.tab,d=this.report
+ g.clearLayers()
+ if(tab===6){
+ let moving=[]
+ for(let r of d.routes){
+ if(r.path.length<2)continue
+ let pts=r.path.map(v=>this.ll(v)),active=!this.focusItem?.path||this.focusItem.name===r.name
+ L.polyline(pts,{color:r.color,opacity:active?.76:.16,weight:active?6:3}).on('click',()=>this.inspectRow(r)).addTo(g)
+ if(active)for(let i=0;i<r.amount;i++){
+ let dot=L.circleMarker(pts[0],{radius:5,color:r.color,weight:2,fillColor:'#fffbea',fillOpacity:1,interactive:false}).addTo(g)
+ moving.push([dot,pts,i,r.amount])}}
+ const advance=()=>{for(let [dot,pts,i,count] of moving){
+ let a=pts.length-1,x=(i/count*2*a+Date.now()/120000)%(2*a)
+ if(x>a)x=2*a-x
+ let j=Math.min(a-1,Math.floor(x)),w=x-j
+ dot.setLatLng(pts[j].map((v,k)=>v*(1-w)+pts[j+1][k]*w))}}
+ advance();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)this.trainTimer=setInterval(advance,500)
+ }
+ if(tab===3&&this.focusItem){
+ for(let [id,path] of Object.entries(this.net.stops)){
+ if(this.net.routes[id.split(':')[0]]!==this.focusItem.name)continue
+ L.polyline(path.map(s=>[s[3],s[4]]),{color:'#196990',weight:4,opacity:.7,interactive:false}).addTo(g)}}
+ for(const r of d.items){
+ let mark
+ if(tab===7){
+ let h=Math.min(86,5+Math.round(Math.sqrt(r.total)*2.6))
+ mark=L.marker(r.pos,{keyboard:false,icon:L.divIcon({className:'spire',iconSize:[6,h],iconAnchor:[3,h],html:'<div style="height:100%;border-radius:4px;background:linear-gradient(90deg,#ffffff70,transparent,#0002),'+r.color+'"></div>'})})
+ }else mark=L.circleMarker(r.pos,{radius:r.size,color:'#2c3849',weight:.75,fillColor:r.color,fillOpacity:.84,bubblingMouseEvents:false})
+ mark.on('click',()=>this.inspectRow(r)).addTo(g)}
+ if(this.focusItem?.pos)L.circleMarker(this.focusItem.pos,{radius:14,weight:3,color:'#171b33',fill:false,interactive:false}).addTo(g)
+ },
  rain(){
  clearTimeout(this.rainTimer);this.mm=null
  const key=this.rainKey=Symbol()
@@ -301,7 +476,12 @@ module.exports={
  let data=JSON.parse(await new Response(new Blob([Uint8Array.from(atob(raw),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream('gzip'))).text())
  if(this[key]!==raw||this.dead)return
  if(key==='parking')this.lots=data
- if(key==='bikes'){this.info=data;this.rows=data.rows}
+ if(this.atlas&&this.focusItem&&((this.tab===3&&key==='gps')||(this.tab===7&&key==='parking')||(this.tab===8&&key==='curb')||(this.tab===2&&key==='bikes')))this.focusItem=null
+ if(key==='curb')this.road=data
+ if(key==='bikes'){
+ if(this.info.time&&data.time!==this.info.time&&!this.info.fallback&&!data.fallback)this.previousBikes=Object.fromEntries(this.rows.filter(r=>r[6]===1).map(r=>[r[0],r[4]]))
+ if(data.fallback)this.previousBikes={}
+ this.info=data;this.rows=data.rows}
  if(key==='network'){this.net=data;this.b=data.metro.find(v=>v[0]===this.to)||this.b}
  if(key==='arrivals')this.bus=data
  if(key==='gps')this.fleet=data
@@ -311,11 +491,12 @@ module.exports={
  go(i){
  this.mode=i+':'+Number(this.demo)
  if(typeof i==='string')return
- this.$refs.panel?.scrollTo(0,0);this.tab=i;this.choice=-1;this.rain();this.playing=false;this.search='';this.selected=null;this.open=false;this.collapsed=false;this.layers=false;this.notice=''
+ this.$refs.panel?.scrollTo(0,0);this.focusItem=null;this.tab=i;this.choice=-1;this.rain();this.playing=false;this.search='';this.selected=null;this.open=false;this.collapsed=false;this.layers=false;this.notice=''
  this.show.bus=i===3;this.show.exit=i===3;this.show.bike=i!==3
- if(i===1||i===3)this.fit();else{this.map?.setView([25.047,121.539],13);this.draw()}
+ clearInterval(this.trainTimer);if(this.atlas){this.resetData();return}
+ if(i===1)this.fit();else{this.map?.setView([25.047,121.539],13);this.draw()}
  },
- toggle(){if(!this.offline){this.demo=!this.demo;this.lots=[[],{},'讀取中'];this.bus=[];this.fleet=[];this.rows=[];this.info={};this.go(this.tab)}},
+ toggle(){if(!this.offline){this.demo=!this.demo;this.road=[];this.previousBikes={};this.lots=[[],{},'讀取中'];this.bus=[];this.fleet=[];this.rows=[];this.info={};this.go(this.tab)}},
  pt(r){return [r[1],r[2],r[3]]},
  ll(p){return [p[1],p[2]]},
  dist(p,q){let rad=Math.PI/180;return 12742000*Math.asin(Math.sqrt(Math.sin((p[1]-q[1])*rad/2)**2+Math.cos(p[1]*rad)*Math.cos(q[1]*rad)*Math.sin((p[2]-q[2])*rad/2)**2))},
@@ -332,7 +513,7 @@ module.exports={
  }catch{this.notice='地址未找到，請改用地圖選點。';this.search=''}},
  chooseFirst(){if(this.matches.length)this.choose(this.matches[0])},
  choose(v){if(this.search==='k'){this.keyword=v[0];this.select(v);this.map?.setView(this.ll(v),16)}else this.setPoint(v,this.search);this.search=''},
- setPoint(v,k){this.search="";this[k]=v.slice(0,3);this.from=this.a[0];this.to=this.b[0];this.pick=k==='a'?'b':'a';this.track=false;this.go(this.tab===3?3:1)},
+ setPoint(v,k){this.search="";this[k]=v.slice(0,3);this.from=this.a[0];this.to=this.b[0];this.pick=k==='a'?'b':'a';this.track=false;this.go(1)},
  swap(){let v=this.a;this.a=this.b;this.b=v;this.setPoint(this.a,'a')},
  restore(v){this.b=v[1];this.setPoint(v[0],'a')},
  save(){if(!this.saved.some(s=>JSON.stringify(s)===JSON.stringify([this.a,this.b])))this.saved.push([this.a,this.b]);this.persist();this.notice='已收藏這趟行程'},
@@ -373,6 +554,7 @@ module.exports={
  }catch{this.routeNote='路網暫無法取得，顯示直線距離。'}finally{this.busy=false}},
  draw(){
  if(!this.map)return
+ if(this.atlas){this.paint();return}
  this.gen++;this.routeNote='';this.mins=0
  let L=this.L,g=this.group;g.clearLayers()
  const dot=(p,color,size,cb)=>L.circleMarker(p,{radius:size,weight:.7,color:'#263847',fillColor:color,fillOpacity:.9}).on('click',cb).addTo(g)
@@ -403,7 +585,7 @@ module.exports={
  this.size=()=>{this.wide=innerWidth>820;this.map?.invalidateSize();if(this.map&&this.tab===1)this.fit()}
  this.rain();this.size();window.addEventListener('resize',this.size)
  this.wx=setInterval(()=>this.rain(),900000);this.timer=setInterval(()=>{this.clock=new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Taipei'});if(this.playing)this.idx=(this.idx+1)%13},1000)
- for(let k of ['parking','network','bikes','arrivals','replay','gps'])this.read(k)
+ for(let k of ['curb','parking','network','bikes','arrivals','replay','gps'])this.read(k)
  try{
  const L=await import('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet-src.esm.js')
  if(this.dead)return
@@ -412,12 +594,12 @@ module.exports={
  L.control.zoom({position:'bottomright'}).addTo(m)
  L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{maxZoom:19,attribution:'© 內政部國土測繪中心'}).addTo(m)
  this.group=L.layerGroup().addTo(m)
- m.on('click',e=>{this.search='';let p=['地圖選點',e.latlng.lat,e.latlng.lng];if([1,3].includes(this.tab))this.setPoint(p,this.pick);else this.select([...p,p[1].toFixed(5)+', '+p[2].toFixed(5)])})
+ m.on('click',e=>{if(this.atlas)return;this.search='';let p=['地圖選點',e.latlng.lat,e.latlng.lng];if([1,3].includes(this.tab))this.setPoint(p,this.pick);else this.select([...p,p[1].toFixed(5)+', '+p[2].toFixed(5)])})
  if(this.tab===1)this.fit();else this.draw();setTimeout(()=>this.map?.invalidateSize(),300)
  }catch(e){console.error(e);this.notice='底圖載入失敗，請重新整理'}
  },
- beforeUnmount(){clearTimeout(this.rainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null},
- beforeDestroy(){clearTimeout(this.rainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null}
+ beforeUnmount(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null},
+ beforeDestroy(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null}
 }
 </script>
 <style>
@@ -524,4 +706,57 @@ module.exports={
 .city .simple:not(.fold){max-height:calc(100dvh - 105px)}
 @media(max-width:820px){.city .simple:not(.fold){max-height:64dvh}}
 .city .fee{display:inline-block;width:50%;margin:4px 0}.city .fee input{width:68px;border:1px solid var(--edge);padding:3px;color:inherit}
+.city nav button{width:auto;min-width:54px;padding:0 9px}
+.city nav button span{margin-left:6px;font-weight:600}
+.city .veil{position:absolute;inset:58px 0 0;pointer-events:none;background:linear-gradient(90deg,var(--paper),transparent 43%)}
+.city .digest,.city .boards{position:absolute;top:88px;max-height:calc(100dvh - 130px);overflow:auto;scrollbar-width:thin}
+.city .digest{left:2%;width:min(370px,32vw);padding:12px 16px;background:linear-gradient(90deg,var(--paper),transparent);text-shadow:0 1px 5px var(--paper)}
+.city .slug{font:13px monospace;letter-spacing:2px;color:var(--accent)}
+.city .digest h2{font:700 clamp(37px,4.2vw,72px)/1.3 Georgia,'PMingLiU',serif;margin:10px 0 16px;letter-spacing:1px}
+.city .digest p,.city .board p{line-height:1.65;margin:10px 0}
+.city .facets{display:flex;flex-wrap:wrap;gap:3px;margin:11px 0}
+.city .facets>*{border:1px solid var(--edge);background:var(--paper);color:inherit;padding:6px 9px}
+.city .facets input{width:120px;flex:1;min-width:85px}
+.city .facets .on{color:white;background:var(--accent)}
+.city .stamp{font:13px/1.65 monospace;margin:16px 0;color:var(--muted)}
+.city .stamp:before{content:'● ';color:var(--accent)}
+.city .figures{display:flex;flex-wrap:wrap;gap:12px;margin-top:20px}
+.city .figures b{display:block;font:300 clamp(32px,3.4vw,64px)/1.22 'Segoe UI',sans-serif;letter-spacing:-2px}
+.city .figures div:first-child b{color:var(--accent)}
+.city .scale{margin-top:20px;height:7px;background:linear-gradient(90deg,#38acda,#79d4ba,#efc852,#ff7544,#e33950)}
+.city .boards{right:2%;width:min(390px,29vw);display:grid;gap:14px}
+.city .board{position:relative;background:var(--paper);backdrop-filter:blur(10px);border:1px solid var(--edge);box-shadow:0 8px 32px #27384a0c}
+.city .board h3{padding:13px 15px;margin:0;border-bottom:1px solid var(--edge);font-size:14px;letter-spacing:1px;font-weight:500}
+.city .board h3 span{float:right;color:var(--muted)}
+.city .scrollset{max-height:19vh;overflow:auto;scrollbar-width:thin}
+.city .scrollset button{width:100%;display:flex;align-items:center;gap:9px;padding:9px 13px;text-align:left}
+.city .scrollset button span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;flex:1}
+.city .scrollset i{height:6px;width:9px;border-radius:3px}
+.city .scrollset b{font:14px monospace}
+.city .board p,.city .spotlight>button:last-child{padding:0 14px 9px}
+.city .picked{background:#d6a92022}
+.city .spotlight{border-top:3px solid #e2b443}
+.city .lift{display:none}
+.city.observing .leaflet-tile-pane{filter:saturate(.5) contrast(.88)}
+.city .spire{border-radius:5px;transform:skewX(7deg);border:1px solid #19243240;box-shadow:inset -2px 0 #0002,2px 1px 4px #16253820}
+@media(max-width:1130px){.city nav button span{display:none}.city nav button{padding:0}.city nav{gap:2px}}
+@media(max-width:820px){
+.city .digest{top:58px;left:9px;width:calc(100% - 18px);padding:10px 14px;max-height:39dvh;background:var(--paper);border:1px solid var(--edge)}
+.city .digest h2{font-size:27px;display:inline;margin:0}.city .slug{display:none}.city .figures,.city .stamp,.city .facets,.city .digest p{margin:5px 0}.city .scale{margin-top:9px}
+.city .boards{bottom:68px;top:auto;left:10px;width:calc(100% - 72px);max-height:43dvh;display:block}
+.city .boards:not(.raised) .board{display:none}.city .boards.raised{width:calc(100% - 20px)}
+.city .lift{display:block;position:sticky;top:0;background:var(--paper);width:100%;padding:12px;z-index:3}
+.city .veil{display:none}.city nav button{min-width:42px}
+}
+.city .boards{grid-template-columns:minmax(0,1fr)}
+.city .board,.city .scrollset button span{min-width:0}
+.city .scrollset button b{white-space:nowrap}
+.city .speed,.city .zones button{display:flex;width:100%;gap:6px;margin:8px 0;align-items:center}
+.city .speed div{flex:1;border-top:7px solid;padding-top:6px;font:13px/1.6 monospace}
+.city .zones meter{flex:1;max-width:185px}
+.city .zones button{font-size:13px}
+.city .stamp{font:13px/1.65 'Segoe UI',sans-serif}
+.city .digest{background:linear-gradient(90deg,var(--paper) 10%,transparent 135%)}
+.city .digest .figures div:only-child b{font-size:clamp(44px,5.4vw,86px)}
+@media(max-width:820px){.city .digest .figures div:only-child b{font-size:35px}.city .digest{background:var(--paper)}}
 </style>

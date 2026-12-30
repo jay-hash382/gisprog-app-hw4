@@ -64,3 +64,25 @@ class TransitTests(unittest.TestCase):
             transit.last.clear()
             transit.retry.clear()
             self.assertEqual(len(unpack(transit.parking(False))), 3)
+
+    @patch("transit.requests.get", side_effect=TimeoutError)
+    def test_roadside_snapshot_and_failure(self, get):
+        with patch.dict(transit.retry, clear=True), patch.dict(transit.last, clear=True):
+            label, rows = unpack(transit.roadside(True))
+            get.assert_not_called()
+            self.assertEqual(len(rows), 2318)
+            self.assertEqual(sum(r[1] is not None for r in rows), 2262)
+            self.assertEqual(sum(r[5] is not None for r in rows), 316)
+            self.assertEqual(sum(r[5] or 0 for r in rows), 1801)
+            self.assertTrue(any(r[5] == 0 for r in rows))
+            for _ in range(2):
+                status, fallback = unpack(transit.roadside(False))
+                self.assertIn("更新失敗", status)
+                self.assertEqual(fallback, rows)
+            self.assertEqual(get.call_count, 1)
+
+    def test_bus_speed(self):
+        fleet = unpack(transit.arrivals(True, True))[2]
+        self.assertGreater(len(fleet), 1000)
+        self.assertTrue(any(r[4] == 0 for r in fleet))
+        self.assertTrue(any(r[4] and r[4] > 0 for r in fleet))
