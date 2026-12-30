@@ -6,6 +6,7 @@
  <span class="spacer"></span><button class="mode" :class="{gold:demo}" @click="toggle" :disabled="offline">{{demo?'快照展示':'切換快照'}}</button>
  <button @click="dark=!dark" title="切換外觀" aria-label="切換外觀">{{dark?'☀':'☾'}}</button><time>{{clock}}</time>
 </header>
+<div ref="base" aria-hidden="true" class="cartobase"></div>
 <div ref="map" class="citymap"></div>
 <template v-if="atlas">
  <div class="veil"></div>
@@ -410,6 +411,75 @@ module.exports={
  pairKey(k){if(this.track&&this.previous!==k){this.change='原組合已改變，請確認新方案';this.previous=k}},
  },
  methods:{
+ async baseMap(m,L){
+ const credit='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>'
+ const raster=L.tileLayer('https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',{maxZoom:19,attribution:credit})
+ const container=this.$refs.base
+ let gl,failed=false,ready=false
+ const sync=()=>{
+ if(!gl||failed)return
+ const c=m.getCenter()
+ gl.jumpTo({center:[c.lng,c.lat],zoom:m.getZoom()-1})
+ }
+ const resize=()=>{gl?.resize();sync()}
+ const dispose=()=>{
+ failed=true
+ clearTimeout(timer)
+ m.off('move',sync);m.off('resize',resize)
+ gl?.remove();gl=null
+ }
+ const fallback=()=>{
+ if(failed||this.dead)return
+ dispose()
+ container.style.visibility='hidden'
+ if(!m.hasLayer(raster))raster.addTo(m)
+ }
+ const timer=setTimeout(fallback,15000)
+ this.dropBase=dispose
+ m.setMaxZoom(19);m.setMinZoom(2)
+ raster.addTo(m)
+ let errors=0
+ raster.on('tileerror',()=>{
+ if(++errors===4&&!ready&&!this.dead){
+ fallback()
+ raster.remove()
+ L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{maxZoom:19,attribution:'© 內政部國土測繪中心'}).addTo(m)
+ }})
+ try{
+ const url='https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.0/dist/maplibre-gl'
+ const engine=window.maplibregl?Promise.resolve(window.maplibregl):
+ window.define?.amd&&window.requirejs?new Promise((ok,no)=>window.requirejs([url+'.js'],ok,no)):import(url+'.js').then(()=>window.maplibregl)
+ const [lib,style]=await Promise.all([engine,fetch('https://basemaps.cartocdn.com/gl/positron-gl-style/style.json').then(r=>r.json())])
+ if(failed||this.dead)return
+ style.layers=style.layers.filter(l=>! /^(poi_|housenumber|aeroway|building-top|place_hamlet|place_continent|water_shadow)/.test(l.id))
+ for(const l of style.layers){
+ const paint=l.paint||(l.paint={})
+ const src=l['source-layer']
+ if(l.type==='background')paint['background-color']='#f0eee7'
+ if(src==='water'&&l.type==='fill')paint['fill-color']='#afcce1'
+ if(src==='water'&&l.type==='line')paint['line-color']='#91b5ce'
+ if(src==='buildings'&&l.type==='fill')paint['fill-color']='#e1dfd9'
+ if(src==='roads'&&l.type==='line'){
+ const major=/trunk|mot|_pri|_sec/.test(l.id)
+ paint['line-color']=l.id.includes('case')?'#f6f3eb':major?'#84909d':'#c1c1bd'
+ }
+ if(l.type==='symbol'&&l.layout?.['text-field']){
+ l.layout['text-field']=['coalesce',['get','name:zh-Hant'],['get','name:zh'],['get','name'],['get','name:en']]
+ paint['text-color']='#49566a';paint['text-halo-color']='#f4f2eb';paint['text-halo-width']=1.2
+ }}
+ const c=m.getCenter()
+ gl=new lib.Map({container,style,attributionControl:false,interactive:false,center:[c.lng,c.lat],zoom:m.getZoom()-1,fadeDuration:0,localIdeographFontFamily:'Microsoft JhengHei, PingFang TC, sans-serif'})
+ m.on('move',sync);m.on('resize',resize)
+ gl.once('idle',()=>{
+ if(failed||this.dead||!gl)return
+ if(!gl.queryRenderedFeatures().length)return fallback()
+ ready=true;clearTimeout(timer)
+ raster.remove();m.attributionControl.addAttribution(credit)
+ container.style.visibility='visible'
+ })
+ gl.on('error',e=>{if(e.error?.message?.includes('.mvt')&&!gl?.queryRenderedFeatures().length)fallback()})
+ }catch{fallback()}
+ },
  firstMatch(){let r=this.report.items[0];if(r)this.inspectRow(r)},
  resetData(){this.facet=0;this.query='';this.district='全市';this.focusItem=null;this.notice='';this.open=false;this.compact=false;this.limit=40;this.map?.setView(this.tab===6?[25.069,121.538]:[25.053,121.54],this.tab===6?12:13);this.paint()},
  nearMe(){
@@ -592,14 +662,14 @@ module.exports={
  this.L=L
  const m=this.map=L.map(this.$refs.map,{preferCanvas:true,zoomControl:false}).setView([25.047,121.539],13)
  L.control.zoom({position:'bottomright'}).addTo(m)
- L.tileLayer('https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}',{maxZoom:19,attribution:'© 內政部國土測繪中心'}).addTo(m)
+ this.baseMap(m,L)
  this.group=L.layerGroup().addTo(m)
  m.on('click',e=>{if(this.atlas)return;this.search='';let p=['地圖選點',e.latlng.lat,e.latlng.lng];if([1,3].includes(this.tab))this.setPoint(p,this.pick);else this.select([...p,p[1].toFixed(5)+', '+p[2].toFixed(5)])})
  if(this.tab===1)this.fit();else this.draw();setTimeout(()=>this.map?.invalidateSize(),300)
  }catch(e){console.error(e);this.notice='底圖載入失敗，請重新整理'}
  },
- beforeUnmount(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null},
- beforeDestroy(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.map?.remove();this.map=null}
+ beforeUnmount(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.dropBase?.();this.map?.remove();this.map=null},
+ beforeDestroy(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.dropBase?.();this.map?.remove();this.map=null}
 }
 </script>
 <style>
@@ -759,4 +829,10 @@ module.exports={
 .city .digest{background:linear-gradient(90deg,var(--paper) 10%,transparent 135%)}
 .city .digest .figures div:only-child b{font-size:clamp(44px,5.4vw,86px)}
 @media(max-width:820px){.city .digest .figures div:only-child b{font-size:35px}.city .digest{background:var(--paper)}}
+.city .cartobase{position:absolute;inset:58px 0 0;pointer-events:none;visibility:hidden;overflow:hidden;background:#f0eee7}
+.city .cartobase canvas{position:absolute;left:0;top:0}
+.city .citymap.leaflet-container{background:transparent}
+.city.observing .leaflet-tile-pane,.city .leaflet-tile-pane{filter:none}
+.city.night .cartobase,.city.night .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8)}
+@media(max-width:820px){.city .cartobase{top:48px;bottom:calc(54px + env(safe-area-inset-bottom))}}
 </style>
