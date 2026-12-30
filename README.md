@@ -8,7 +8,7 @@
 
 步行與單車用直線乘 1.25，每分鐘 75、230 公尺，借還加 2 分。公車站序折線乘 1.15，每分鐘 250 公尺，缺到站資訊或可能趕不上時假設等 8 分。捷運用 metro.json 市內站序搜尋，每段站距估 2 分、每線候車 4 分、轉乘步行 3 分，進出站共 2 分。未核對時刻表、末班或臨時停駛。
 
-汽車和機車假設車在起點，先找終點附近有回報空位的停車場，無資料時標示未知。行駛直線乘 1.35，時速 21、23.4 km，停車估 5、3 分後走到目的地。沒有即時路況或機車通行限制。parking.json.gz 來自[臺北市停車場資訊](https://data.taipei/dataset/detail?id=d5c0656b-5250-4179-a491-c94daa56ef2c)的 [位置](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_alldesc.json) 和 [餘位](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json)，市府 2026/10/19 快照。即時餘位共用 90 秒快取，超過 15 分鐘不採用。僅計有回報的格位，不代表所有路邊車格。
+汽車和機車假設車在起點，先找終點附近有回報空位的停車場，無資料時標示未知。行駛直線乘 1.35，時速 21、23.4 km，停車估 5、3 分後走到目的地。沒有即時路況或機車通行限制。parking.json.gz 來自[臺北市停車場資訊](https://data.taipei/dataset/detail?id=d5c0656b-5250-4179-a491-c94daa56ef2c)的 [位置](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_alldesc.json) 和 [餘位](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json)，市府 2026/10/19 快照。即時餘位共用 90 秒快取，更新失敗或回報超過 15 分鐘時，只顯示本次伺服器程序保留的最後一批有效格數與市府時間，不參與即時選位及排序。服務重啟後需重新取得資料。僅計有回報的格位，不代表所有路邊車格。
 
 即時模式把起點經緯度取到小數兩位送至 Open-Meteo，每 15 分鐘更新降水估計。快照或缺值不計降雨，可模擬下雨。各來源快照日期不同，僅供試算。
 

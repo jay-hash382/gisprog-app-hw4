@@ -31,6 +31,7 @@
    <small>含停車、油錢或票價，未填排後；非官方票價。</small></details>
    <button v-for="(p,i) in plans" :key="p.id" class="trip" :class="{current:p.id===chosen.id}" :disabled="!p.pts" @click="choice=p.id;draw()">
    <b>{{p.title}} <em v-if="!i">推薦</em></b><strong>{{p.pts?'約 '+p.time+' 分':'—'}}</strong>
+   <small v-if="p.past" style="color:var(--gold)">{{p.past}}</small>
    <small>{{p.note}}<span v-if="pref==='省錢'"> · {{Number.isFinite(p.price)?p.price+' 元':'費用未知'}}</span><span v-if="p.reason"> · {{p.reason}}</span></small>
    <small v-if="p.id===chosen.id">{{p.detail}}</small></button>
    <details><summary>現在走，還是晚點出發？</summary>
@@ -187,10 +188,16 @@ module.exports={
  const sum=vs=>vs.some(v=>v.n!=null)?vs.reduce((t,v)=>t+(v.n||0),0)+' 格':'未知'
  let end=near[1],lot=end.find(v=>v.n>0)||end.find(v=>v.n==null)
  const id=i+3,note='起點 '+sum(near[0])+' · 終點 '+sum(end)
- if(!lot)return {id,title,note:end.length?'已回報停車場皆滿':'附近無收錄場站'}
+ const prior=v=>{
+ let n=this.lots[3]?.[v.r[3]]?.[i]
+ return Number.isInteger(n)&&n>=0&&n<=v.r[4+i]?n:null
+ }
+ const old=near.map(group=>sum(group.map(v=>({n:prior(v)}))))
+ const past=this.lots[3]&&old.some(v=>v!=='未知')?'上次回報（非即時）'+this.lots[4]+' · 起點 '+old[0]+' · 終點 '+old[1]:''
+ if(!lot)return {id,title,past,note:end.length?'已回報停車場皆滿':'附近無收錄場站'}
  const walk=Math.ceil(lot.d/60),drive=Math.ceil(this.dist(this.a,lot.r)*1.35/(i?390:350)),park=i?3:5
- return {id,title,walk,uncertain:lot.n==null,low:lot.n<3&&lot.n!=null,note,time:drive+park+walk,
- detail:lot.r[0]+' · '+(lot.n==null?'餘位未知':'剩 '+lot.n+' 格')+' · 行駛 '+drive+'＋停車 '+park+'＋走 '+walk+' 分（'+Math.round(lot.d)+' m）'+(this.pref==='省錢'&&lot.r[6]?' · 場站費率節錄：'+lot.r[6]:''),pts:[this.a,lot.r,this.b]}
+ return {id,title,past,walk,uncertain:lot.n==null,low:lot.n<3&&lot.n!=null,note,time:drive+park+walk,
+ detail:lot.r[0]+' · '+(lot.n==null?(prior(lot)==null?'餘位未知':'上次剩 '+prior(lot)+' 格，現況未知'):'剩 '+lot.n+' 格')+' · 行駛 '+drive+'＋停車 '+park+'＋走 '+walk+' 分（'+Math.round(lot.d)+' m）'+(this.pref==='省錢'&&lot.r[6]?' · 場站費率節錄：'+lot.r[6]:''),pts:[this.a,lot.r,this.b]}
  })},
  closest(){return this.activeRows.map(r=>({r,d:this.dist(this.a,this.pt(r))})).sort((x,y)=>x.d-y.d)[0]},
  wet(){return this.rainTest||this.mm>0},

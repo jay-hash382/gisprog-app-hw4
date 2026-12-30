@@ -45,10 +45,22 @@ class TransitTests(unittest.TestCase):
             data = {"park": [{"id": "test", "availablecar": 0, "availablemotor": -9}],
                     "UPDATETIME": "Mon Oct 19 10:26:00 CST 2020"}
             get.return_value.json.return_value = {"data": data}
-            self.assertEqual(unpack(transit.parking(False))[1], {})
+            old = unpack(transit.parking(False))
+            self.assertEqual(old[1], {})
+            self.assertEqual(old[3]["test"], [0, -9])
             transit.retry.clear()
             now = datetime.now(timezone(timedelta(hours=8)))
             data["UPDATETIME"] = now.strftime("%a %b %d %H:%M:%S CST %Y")
             for _ in range(2):
                 self.assertEqual(unpack(transit.parking(False))[1]["test"], [0, -9])
             self.assertEqual(get.call_count, 2)
+            transit.retry.clear()
+            get.side_effect = TimeoutError()
+            result = unpack(transit.parking(False))
+            self.assertEqual(result[1], {})
+            self.assertEqual(result[3]["test"], [0, -9])
+            self.assertIn(now.strftime("%Y/%m/%d"), result[4])
+            self.assertEqual(len(unpack(transit.parking(True))), 3)
+            transit.last.clear()
+            transit.retry.clear()
+            self.assertEqual(len(unpack(transit.parking(False))), 3)

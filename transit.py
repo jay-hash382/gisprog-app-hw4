@@ -94,33 +94,42 @@ def parking(snapshot):
     from datetime import datetime, timezone, timedelta
     lots, example = _parking_file()
     key = 'parking'
+    now = datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)
+
+    def parse(data):
+        stamp = datetime.strptime(data['UPDATETIME'].replace('CST ', ''),
+                                  '%a %b %d %H:%M:%S %Y')
+        if (stamp - now).total_seconds() > 60:
+            raise ValueError('未來時間')
+        spaces = {r['id']: [r.get('availablecar'), r.get('availablemotor')]
+                  for r in data['park'] if isinstance(r, dict) and r.get('id')}
+        if not any(type(n) is int and n >= 0 for pair in spaces.values() for n in pair):
+            raise ValueError('缺少車位回報')
+        return stamp, spaces
+
+    if snapshot:
+        return pack([lots, parse(example)[1], '歷史快照 ' + example['UPDATETIME']])
     with lock:
-        if not snapshot and time.monotonic() >= retry.get(key, 0):
+        if time.monotonic() >= retry.get(key, 0):
             try:
                 response = requests.get(
                     'https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json',
                     timeout=(2, 4))
                 response.raise_for_status()
-                data = response.json()['data']
-                if not isinstance(data['park'], list) or not data['park']:
-                    raise ValueError()
-                last[key] = data
-            except (OSError, ValueError, TypeError, KeyError):
-                last[key] = None
+                record = parse(response.json()['data'])
+                if key not in last or record[0] >= last[key][0]:
+                    last[key] = record
+                last['parking_error'] = False
+            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+                last['parking_error'] = True
             retry[key] = time.monotonic() + 90
-        data = example if snapshot else last.get(key)
-    stamp = (data or {}).get('UPDATETIME') or ''
-    if not snapshot:
-        try:
-            stamp_time = datetime.strptime(stamp.replace('CST ', ''), '%a %b %d %H:%M:%S %Y')
-            age = (datetime.now(timezone(timedelta(hours=8))).replace(tzinfo=None)-stamp_time).total_seconds()
-            if not -60 <= age <= 900:
-                data = None
-        except (ValueError, TypeError, AttributeError):
-            data = None
-    spaces = {}
-    for item in (data or {}).get('park', []):
-        if not isinstance(item, dict):
-            continue
-        spaces[item.get('id')] = [item.get('availablecar'), item.get('availablemotor')]
-    return pack([lots, spaces, ('歷史快照 ' if snapshot else '更新 ' if data else '過期或無法取得 ') + str(stamp)])
+        record = last.get(key)
+        failed = last.get('parking_error')
+    if not record:
+        return pack([lots, {}, '更新失敗，尚無有效回報'])
+    stamp, spaces = record
+    label = stamp.strftime('%Y/%m/%d %H:%M 臺灣時間')
+    if failed or (now - stamp).total_seconds() > 900:
+        reason = '更新失敗' if failed else '超過 15 分鐘'
+        return pack([lots, {}, reason + '，僅供參考', spaces, label])
+    return pack([lots, spaces, '更新 ' + label])
