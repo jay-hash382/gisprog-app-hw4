@@ -19,11 +19,11 @@
 
 ## 推薦規則
 
-沒有加權分數。一般模式先列可行且餘量充足的方案，組內按全程估時排列。借還或停車少於 3 輛／格、站旁坡度達 5°、停車餘位不明時往後排。雨天避免自行車和機車。最快模式保留雨天與自備車限制。省錢模式用自行輸入的單趟費用，不估票價。
+固定使用原本的最快模式，依完整行程估時排列，保留雨天不推薦單車和機車的規則。餘位不足與坡度會提示。預設顯示 YouBike、公車 GPS、站牌、捷運站與路線示意，可從圖層切換。
 
 步行與單車用直線乘 1.25，每分鐘 75、230 公尺，借還加 2 分。公車站序折線乘 1.15，每分鐘 250 公尺，缺到站資訊或可能趕不上時假設等 8 分。捷運用 metro.json 市內站序搜尋，每段站距估 2 分、每線候車 4 分、轉乘步行 3 分，進出站共 2 分。未核對時刻表、末班或臨時停駛。
 
-汽車和機車假設車在起點，先找終點附近有回報空位的停車場，無資料時標示未知。行駛直線乘 1.35，時速 21、23.4 km，停車估 5、3 分後走到目的地。沒有即時路況或機車通行限制。parking.json.gz 來自[臺北市停車場資訊](https://data.taipei/dataset/detail?id=d5c0656b-5250-4179-a491-c94daa56ef2c)的 [位置](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_alldesc.json) 和 [餘位](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json)，市府 2026/10/19 快照。即時餘位共用 90 秒快取，更新失敗或回報超過 15 分鐘時，只顯示本次伺服器程序保留的最後一批有效格數與市府時間，不參與即時選位及排序。服務重啟後需重新取得資料。僅計有回報的格位，不代表所有路邊車格。
+汽車和機車假設車在起點，先找終點附近有回報空位的停車場，無資料時標示未知。行駛直線乘 1.35，時速 21、23.4 km，停車估 5、3 分後走到目的地。沒有即時路況或機車通行限制。parking.json.gz 來自[臺北市停車場資訊](https://data.taipei/dataset/detail?id=d5c0656b-5250-4179-a491-c94daa56ef2c)的 [位置](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_alldesc.xml) 和 [餘位](https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.xml)，市府 2026/12/30 21:15（臺灣時間）快照。即時餘位共用 90 秒快取，更新失敗或回報超過 15 分鐘時，只顯示本次伺服器程序保留的最後一批有效格數與市府時間，不參與即時選位及排序。重啟後若第一次請求失敗，改列內附快照供參考。市府 XML 不計 TDX 點數。僅計有回報的格位，不代表所有路邊車格。
 
 即時模式把起點經緯度取到小數兩位送至 Open-Meteo，每 15 分鐘更新降水估計。快照或缺值不計降雨。各來源快照日期不同，僅供試算。
 
@@ -31,7 +31,7 @@
 
 - network.json.gz 整理自[臺北捷運出入口](https://data.taipei/dataset/detail?id=cfa4778c-62c1-497b-b704-756231de348b)、臺北市公車 [GetStop](https://tcgbusfs.blob.core.windows.net/blobbus/GetStop.gz)、[GetRoute](https://tcgbusfs.blob.core.windows.net/blobbus/GetRoute.gz) 和 HW9 的 20 公尺地形取樣。政府開放資料依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)使用。站旁地形不等於沿路坡度。
 - 市府 [到站秒數](https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz) 與 [GPS](https://tcgbusfs.blob.core.windows.net/blobbus/GetBusData.gz) 分開更新，各自共用 60 秒快取，不計入 TDX。快照模式或抓取失敗使用 2026/12/30 的兩份歷史檔。各圖層時間不同，不能把歷史預估當成現在的班次。直達以同方向站序篩選，未核對所有支線與實際發車。
-- 底圖與 Leaflet 仍需連網。主動查地址、路線或天氣時，查詢內容或座標會分別送往 Nominatim、routing.openstreetmap.de 或 Open-Meteo。路網與搜尋資料 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，天氣來自 [Open-Meteo](https://open-meteo.com/)。公共服務有用量限制，路線與時間僅供估算，無法保證抵達時仍有車位。
+- 底圖與 Leaflet 仍需連網。查地址或天氣時，查詢內容或座標會分別送往 Nominatim 或 Open-Meteo。路網與搜尋資料 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，天氣來自 [Open-Meteo](https://open-meteo.com/)。公共服務有用量限制，路線與時間僅供估算，無法保證抵達時仍有車位。
 
 ## 原版轉乘頁與展示範例
 

@@ -93,7 +93,24 @@ def _parking_file():
     return json.loads(gzip.decompress((ROOT / 'parking.json.gz').read_bytes()))
 
 
+def parking_xml(raw):
+    from xml.etree import ElementTree as ET
+    root = ET.fromstring(raw)
+
+    def count(item, field):
+        try:
+            return int(item.findtext(field))
+        except (TypeError, ValueError):
+            return None
+
+    return {'UPDATETIME': root.findtext('UPDATETIME'),
+            'park': [{'id': r.findtext('ID'), 'availablecar': count(r, 'AVAILABLECAR'),
+                      'availablemotor': count(r, 'AVAILABLEMOTOR')}
+                     for r in root.findall('PARK') if r.findtext('ID')]}
+
+
 def parking(snapshot):
+    from xml.etree.ElementTree import ParseError
     from datetime import datetime, timezone, timedelta
     lots, example = _parking_file()
     key = 'parking'
@@ -111,25 +128,28 @@ def parking(snapshot):
         return stamp, spaces
 
     if snapshot:
-        return pack([lots, parse(example)[1], '歷史快照 ' + example['UPDATETIME']])
+        stamp, sample = parse(example)
+        return pack([lots, sample, stamp.strftime('歷史快照 %Y/%m/%d %H:%M 臺灣時間')])
     with lock:
         if time.monotonic() >= retry.get(key, 0):
             try:
                 response = requests.get(
-                    'https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.json',
+                    'https://tcgbusfs.blob.core.windows.net/blobtcmsv/TCMSV_allavailable.xml',
                     timeout=(2, 4))
                 response.raise_for_status()
-                record = parse(response.json()['data'])
+                record = parse(parking_xml(response.content))
                 if key not in last or record[0] >= last[key][0]:
                     last[key] = record
                 last['parking_error'] = False
-            except (OSError, ValueError, TypeError, AttributeError, KeyError):
+            except (OSError, ValueError, TypeError, AttributeError, KeyError, ParseError):
                 last['parking_error'] = True
             retry[key] = time.monotonic() + 90
         record = last.get(key)
         failed = last.get('parking_error')
     if not record:
-        return pack([lots, {}, '更新失敗，尚無有效回報'])
+        stamp, sample = parse(example)
+        return pack([lots, {}, '更新失敗，內附快照僅供參考', sample,
+                     stamp.strftime('%Y/%m/%d %H:%M 臺灣時間')])
     stamp, spaces = record
     label = stamp.strftime('%Y/%m/%d %H:%M 臺灣時間')
     if failed or (now - stamp).total_seconds() > 900:

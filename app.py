@@ -501,8 +501,8 @@ def 地圖頁(tick, 分頁, 展示, 模式, 設定):
     公車 = 分頁 in ("1","3")
     班次 = solara.use_memo(lambda: transit.arrivals(展示) if 公車 else "",
                           [tick if 公車 else 0, 展示, 公車])
-    車輛 = solara.use_memo(lambda: transit.arrivals(展示, True) if 分頁 == "3" else "",
-                          [tick if 分頁 == "3" else 0, 展示, 分頁 == "3"])
+    車輛 = solara.use_memo(lambda: transit.arrivals(展示, True) if 公車 else "",
+                          [tick if 公車 else 0, 展示, 公車])
     停車頁 = 分頁 in ("1", "7")
     車位 = solara.use_memo(lambda: transit.parking(展示) if 停車頁 else "",
                           [tick if 停車頁 else 0, 展示, 停車頁])

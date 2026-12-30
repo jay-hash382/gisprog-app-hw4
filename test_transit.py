@@ -42,15 +42,15 @@ class TransitTests(unittest.TestCase):
             self.assertGreater(len(lots), 1200)
             self.assertTrue(spaces)
             get.assert_not_called()
-            data = {"park": [{"id": "test", "availablecar": 0, "availablemotor": -9}],
-                    "UPDATETIME": "Mon Oct 19 10:26:00 CST 2020"}
-            get.return_value.json.return_value = {"data": data}
+            xml = ("<DATA><UPDATETIME>{}</UPDATETIME><PARK><ID>test</ID>"
+                   "<AVAILABLECAR>0</AVAILABLECAR><AVAILABLEMOTOR>-9</AVAILABLEMOTOR></PARK></DATA>")
+            get.return_value.content = xml.format("Mon Oct 19 10:26:00 CST 2020").encode()
             old = unpack(transit.parking(False))
             self.assertEqual(old[1], {})
             self.assertEqual(old[3]["test"], [0, -9])
             transit.retry.clear()
             now = datetime.now(timezone(timedelta(hours=8)))
-            data["UPDATETIME"] = now.strftime("%a %b %d %H:%M:%S CST %Y")
+            get.return_value.content = xml.format(now.strftime("%a %b %d %H:%M:%S CST %Y")).encode()
             for _ in range(2):
                 self.assertEqual(unpack(transit.parking(False))[1]["test"], [0, -9])
             self.assertEqual(get.call_count, 2)
@@ -63,7 +63,10 @@ class TransitTests(unittest.TestCase):
             self.assertEqual(len(unpack(transit.parking(True))), 3)
             transit.last.clear()
             transit.retry.clear()
-            self.assertEqual(len(unpack(transit.parking(False))), 3)
+            fallback = unpack(transit.parking(False))
+            self.assertEqual(fallback[1], {})
+            self.assertEqual(fallback[3], spaces)
+            self.assertIn('2026/12/30 21:15', fallback[4])
 
     @patch("transit.requests.get", side_effect=TimeoutError)
     def test_roadside_snapshot_and_failure(self, get):
