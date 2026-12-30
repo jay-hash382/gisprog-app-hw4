@@ -21,8 +21,12 @@ import ipyleaflet
 import ipywidgets
 from html import escape
 from solara.server.starlette import app as server_app
-from starlette.routing import Mount
+from starlette.routing import Mount, Route
+import cwa_echo
 from starlette.staticfiles import StaticFiles
+
+if not any(getattr(route, "path", "") == "/cwa-echo" for route in server_app.routes):
+    server_app.routes.insert(0, Route("/cwa-echo", cwa_echo.radar))
 
 # 僅提供專案內獨立的公開路網目錄，避免依賴部署環境的上層資料夾。
 if not any(getattr(route, "path", "") == "/planb-routes" for route in server_app.routes):

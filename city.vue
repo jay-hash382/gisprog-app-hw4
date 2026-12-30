@@ -9,9 +9,7 @@
 <div ref="base" aria-hidden="true" class="cartobase"></div>
 <div ref="map" class="citymap"></div>
 <div v-if="tab===1" class="radarBox">
- <div><button role="switch" :aria-checked="radarOn" @click="radarOn=!radarOn"><i></i>雷達回波</button>
- <label v-if="radarOn"><input type="range" aria-label="雷達不透明度" min="0" max="75" step="5" v-model.number="radarOpacity"/> {{radarOpacity}}%</label></div>
- <small v-if="radarOn"><a href="https://www.rainviewer.com/" target="_blank" rel="noopener">RainViewer</a> · {{radarStamp}}</small>
+ <small><a href="https://opendata.cwa.gov.tw/dataset/observation/O-A0059-001" target="_blank" rel="noopener">氣象署雷達回波</a> · {{radarStamp}}</small>
 </div>
 <template v-if="atlas">
  <div class="veil"></div>
@@ -152,7 +150,7 @@
 <div class="legend" v-if="!atlas&&tab!==4&&tab!==1"><span>可借</span><i></i> 0　1–2　3–9　10+　灰：停用／未知</div>
 <div v-if="help" class="explain"><button @click="help=false">關閉 ×</button><h2>資料與使用限制</h2>
 <p>TDX 臺北市 YouBike｜{{info.first}} ～ {{info.time}}（UTC+8）。即時模式每 10 分鐘最多更新一次，快照非即時。合計只計營運中有效數值。車輛與空位無法預留。</p>
-<p v-if="tab===1">雷達圖為 RainViewer 臺北周邊區塊，時間為臺灣時間的影像產製時間。僅供區域降水參考，空白不代表一定沒下雨。回波圖不影響推薦。</p>
+<p v-if="tab===1">中央氣象署 O-A0059-001 北臺灣回波，顯示臺灣觀測時間。藍、綠、黃、橙、紅、紫表示回波由弱到強，低於 5 dBZ 或無資料處透明。僅供區域降水參考，空白不代表一定沒下雨。回波圖不影響推薦。</p>
 <p v-if="tab===1">公車 GPS · {{fleet.length?(fleet[1]?'市府回報 ':'歷史快照 ')+fleet[0]:'讀取中'}}。捷運使用 OSM 軌道，公車使用市府路線軌跡。停車資料 · {{lots[2]}}</p>
 <p>捷運代表點來自 2026/10/23 課堂 TDX 資料。臺北市資料大平臺提供出口、站序與到站預估。公車依同路線同方向的先後站序搜尋，可能有區間車與停駛，未保證趕得上。道路依 OpenStreetMap 2026/12/30 路網估算，未涵蓋完整轉向限制、施工管制和即時車流，僅供比較。缺少軌跡時不畫直線。</p>
 <p>起終點以直線距離篩選。地形來自 HW9 20 m DEM，不是道路坡度。歷史回放用 11/23 車況及內附座標，沒有推估快照間的狀態。</p>
@@ -162,14 +160,14 @@
 <script>
 module.exports={
  data(){return {
- radarOn:true,radarOpacity:25,radarTime:null,radarIssue:"",
+ radarTime:null,radarIssue:"",
  railTracks:null,busTracks:null,routeResult:null,pathError:false,
  road:[],facet:0,query:'',compact:false,focusItem:null,limit:40,previousBikes:{},
  lots:[[],{},"讀取中"],choice:-1,mm:null,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
  icons:[['城市總覽','M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17'],['智慧轉乘','M6 20a3 3 0 1 1 0-6 3 3 0 1 1 0 6M18 10a3 3 0 1 1 0-6 3 3 0 1 1 0 6M9 17h8a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h8'],['自行車','M5 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M19 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M5 16l4-8h7l-5 8H5m6 0L8 5H5m14 11L15 4h3'],['大眾運輸','M5 4Q12 1 19 4v13H5zM5 11h14M8 14h1m6 0h1M9 17l-4 5m10-5 4 5M8 20h8'],['歷史回放','M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2'],['收藏','M6 3h12v18l-6-5-6 5z']],
  titles:[['臺北市','TAIPEI  /  MOBILITY'],['轉乘 Plan B','TRANSFER'],['YouBike 2.0','BIKE SHARE'],['公車 × 捷運','TRANSIT'],['歷史','HISTORY'],['我的通勤','SAVED TRIPS']],
  fleet:[],district:'全市',filter:'所有站',info:{},rows:[],net:{metro:[],exits:[],stops:{},height:{}},bus:[],frames:[],idx:0,playing:false,keyword:'',search:'',pick:'a',radius:500,
- a:['科技大樓',25.02612,121.543462],b:['大安森林公園',25.0334,121.535],from:'科技大樓',to:'大安森林公園',saved:[],sky:'',routeNote:'',track:false,previous:'',change:'',
+ a:['台北車站',25.04631,121.517415],b:['台北101/世貿',25.032953,121.563401],from:'台北車站',to:'台北101/世貿',saved:[],sky:'',routeNote:'',track:false,previous:'',change:'',
  show:{bike:true,metro:true,exit:false,bus:true,gps:true},layerNames:{bike:'單車',metro:'捷運',exit:'出口',bus:'站牌',gps:'公車 GPS'}
  }},
  computed:{
@@ -451,7 +449,7 @@ module.exports={
  return result.sort((x,y)=>x.walk-y.walk)}
  },
  watch:{
- radarOn(){this.startRadar()},radarOpacity(v){this.radarLayer?.setOpacity(v/100)},
+
  tab(){this.startRadar()},demo(){this.startRadar()},
  pathKey(){this.findPaths()},railTracks(){if(this.tab===1)this.draw()},busTracks(){if(this.tab===1)this.draw()},
  curb(){this.read('curb')},
@@ -473,7 +471,7 @@ module.exports={
  },
  startRadar(){
  this.stopRadar()
- if(!this.map||this.dead||this.tab!==1||!this.radarOn)return
+ if(!this.map||this.dead||this.tab!==1)return
  this.updateRadar()
  if(!this.demo)this.radarClock=setInterval(()=>{if(!document.hidden)this.updateRadar()},300000)
  },
@@ -481,32 +479,18 @@ module.exports={
  const ticket=++this.radarTicket
  const L=this.L
  try{
- let time=1798636200,url='/planb-routes/radar-taipei.png'
- if(!this.demo){
- const r=await fetch('https://api.rainviewer.com/public/weather-maps.json',{signal:AbortSignal.timeout(9000)})
+ const r=await fetch(this.demo?'/planb-routes/cwa-echo.json':'/cwa-echo',{signal:AbortSignal.timeout(20000)})
  if(!r.ok)throw Error()
- const data=await r.json(),frame=data.radar.past.at(-1)
- if(!Number.isFinite(frame.time)||!/^\/v2\/radar\/[a-z0-9]+$/i.test(frame.path)||new URL(data.host).origin!=='https://tilecache.rainviewer.com')throw Error()
- time=frame.time
- url=data.host+frame.path+'/512/7/107/54/2/1_1.png'
- }
+ const {time,png}=await r.json()
+ if(!Number.isFinite(time)||!png)throw Error()
+ const url='data:image/png;base64,'+png
  if(this.dead||ticket!==this.radarTicket)return
  if(this.radarLayer&&time<=this.radarTime){this.radarIssue=time<this.radarTime?'保留上次影像':'';return}
  const image=new Image()
  image.src=url
  await image.decode()
  if(this.dead||ticket!==this.radarTicket)return
- if(image.width!==512||image.height!==512)throw Error()
- // 以標準 XYZ 圖磚座標換算臺北所在區塊。512 是來源影像解析度。
- const layer=L.gridLayer({pane:'echo',tileSize:256,opacity:this.radarOpacity/100,noWrap:true,
- bounds:L.latLngBounds(this.map.unproject([107*256,54*256],7),this.map.unproject([108*256,55*256],7))})
- layer.createTile=({x,y,z})=>{
- const canvas=document.createElement('canvas')
- canvas.width=canvas.height=256
- const size=256*2**(z-7)
- canvas.getContext('2d').drawImage(image,107*size-256*x,54*size-256*y,size,size)
- return canvas
- }
+ const layer=L.imageOverlay(url,[[24,120.5],[26,122.5]],{pane:'echo',opacity:0.4,interactive:false})
  this.radarLayer?.remove()
  this.radarLayer=layer.addTo(this.map)
  this.radarTime=time
@@ -1055,15 +1039,6 @@ module.exports={
 .city .simple.fold{width:min(300px,calc(100% - 20px));padding:10px 12px}
 .city .routeSummary{text-align:left;font-weight:600;display:block;max-width:calc(100% - 24px)}
 .city .radarBox{position:absolute;right:20px;top:78px;padding:10px 14px;background:var(--paper);border:1px solid var(--edge);border-radius:12px;box-shadow:0 4px 18px #18273912}
-.city .radarBox div,.city .radarBox label,.city .radarBox button{display:flex;align-items:center;gap:8px}
-.city .radarBox div{gap:15px}
-.city .radarBox button{font-weight:600;font-size:14px}
-.city .radarBox i{display:block;background:#949ea8;border-radius:12px;width:28px;padding:3px}
-.city .radarBox i:after{content:'';display:block;width:11px;height:11px;border-radius:50%;background:white}
-.city .radarBox [aria-checked=true] i{background:#138476}
-.city .radarBox [aria-checked=true] i:after{margin-left:auto}
-.city .radarBox label{font-size:12px;min-width:116px}
-.city .radarBox input{width:80px;accent-color:#138476;cursor:pointer}
 .city .radarBox small{display:block;margin-top:3px;font:12px/1.4 'Segoe UI',sans-serif}
 .city .radarBox a{color:inherit;text-decoration:underline}
 @media(max-width:820px){.city .radarBox{right:auto;left:9px;bottom:calc(80px + env(safe-area-inset-bottom));top:auto;padding:7px 10px;max-width:calc(100% - 70px)}}
