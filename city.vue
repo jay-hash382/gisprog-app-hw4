@@ -3,7 +3,7 @@
 <header>
  <b class="brand"><svg width="27" height="27" viewBox="0 0 32 32"><path d="M5 25V12Q5 6 11 6H25M10 25L24 11" stroke="#cc8f19" stroke-width="3" fill="none"/><g fill="currentColor"><circle cx="5" cy="25" r="4"/><circle cx="25" cy="6" r="4"/><circle cx="24" cy="11" r="3"/></g></svg>轉乘 Plan B</b>
  <nav><button v-for="item in menus" :key="item[0]" :aria-label="item[1]" :title="item[1]" :class="{active:tab===item[0]}" @click="go(item[0])"><svg viewBox="0 0 24 24"><path :d="item[2]"/></svg><span>{{item[1]}}</span></button></nav>
- <span class="spacer"></span><button class="mode" :class="{gold:demo}" @click="toggle" :disabled="offline">{{demo?'快照展示':'切換快照'}}</button>
+ <span class="spacer"></span>
  <button @click="dark=!dark" title="切換外觀" aria-label="切換外觀">{{dark?'☀':'☾'}}</button><time>{{clock}}</time>
 </header>
 <div ref="base" aria-hidden="true" class="cartobase"></div>
@@ -15,8 +15,6 @@
  <div class="slug">{{report.code}}　/　TAIPEI</div>
  <h2>{{report.name}}</h2>
  <template v-if="!compact">
- <div class="facets"><span>臺北市</span><input v-model.trim="query" placeholder="搜尋名稱" aria-label="搜尋名稱" @keyup.enter="firstMatch"/>
- <button @click="resetData">重設</button></div>
  <div class="stamp">{{report.stamp}}</div>
  <div class="figures"><div v-for="(m,i) in report.metrics" :key="i">{{m[0]}}<b>{{m[1]}}</b></div></div>
  <p>{{report.note}}</p>
@@ -28,8 +26,8 @@
  </div>
  <div class="scale" v-if="tab!==6" :style="{transform:tab===2||tab===3?'scaleX(-1)':'none'}"></div>
  <p>{{report.key}}</p><small>{{report.source}}</small>
- <div v-if="tab===2" class="facets"><button @click="go(4)">歷史回放</button><button @click="go('bike')">站點清單</button></div>
- <div v-if="report.zones" class="zones"><button v-for="z in report.zones" :key="z[0]" @click="query=z[0]">{{z[0]}} <meter min="0" max="100" :value="z[1]"></meter> {{z[1]}}%</button></div>
+ <div v-if="tab===2" class="facets"><button @click="go('bike')">站點清單</button></div>
+ <div v-if="report.zones" class="zones"><button v-for="z in report.zones" :key="z[0]" @click="query=query===z[0]?'':z[0]" :class="{gold:query===z[0]}">{{z[0]}} <meter min="0" max="100" :value="z[1]"></meter> {{z[1]}}%</button></div>
  <p v-if="notice">{{notice}}</p>
  </template>
  </div>
@@ -52,7 +50,7 @@
 
 <section ref="panel" class="left" :class="{fold:collapsed,simple:tab===1}">
  <button class="foldbtn" title="收合或展開" @click="collapsed=!collapsed">{{collapsed?'＋':'−'}}</button>
- <div class="eyebrow"><em>TPE · 0{{tab+1}}</em>　{{titles[tab][1]}}</div>
+ <div class="eyebrow"><em>TPE · 0{{tab===4?7:tab+1}}</em>　{{titles[tab][1]}}</div>
  <h1>{{titles[tab][0]}}</h1>
  <template v-if="!collapsed">
  <div class="status" :class="{warn:demo||info.fallback||info.error||tab===4}">{{tab===4?'歷史快照 · 2026/11/23':(demo||info.fallback?'非即時 · 快照 ':info.error?'更新異常 ':'TDX · ')+(info.time||'載入中')}}</div>
@@ -66,9 +64,8 @@
   <p v-if="from!==a[0]||to!==b[0]">請選取搜尋結果以更新行程。</p>
   <template v-else-if="rows.length">
    <div class="alertB" v-if="closest&&closest.d<=radius&&closest.r[4]===0">最近的 {{closest.r[1]}} 沒車，已跳過</div>
-   <div class="climate">{{rainTest?'模擬下雨':mm==null?'未計降雨':'起點降雨 '+mm+' mm'}} · {{terrain<0?'缺坡度資料':'站旁最大坡度 '+terrain.toFixed(1)+'°'}}{{terrain>=5?' 偏陡':''}}</div>
+   <div class="climate">{{mm==null?'未計降雨':'起點降雨 '+mm+' mm'}} · {{terrain<0?'缺坡度資料':'站旁最大坡度 '+terrain.toFixed(1)+'°'}}{{terrain>=5?' 偏陡':''}}</div>
    <div class="pref"><button v-for="k in ['一般','最快','少走路','避雨','省錢']" :key="k" :class="{gold:k===pref}" @click="pref=k">{{k}}</button></div>
-   <small v-if="offset">延後 {{offset}} 分出發 · 僅調整趕車時間，其他條件固定</small>
    <details v-if="pref==='省錢'" open><summary>自行輸入單趟費用（元）</summary>
    <label class="fee" v-for="(k,i) in ['單車','公車','步行','汽車','機車','捷運']" :key="i">{{k}} <input type="number" min="0" placeholder="未填" v-model.number="cost[i]" :disabled="i===2"/></label>
    <small>含停車、油錢或票價，未填排後；非官方票價。</small></details>
@@ -77,24 +74,8 @@
    <small v-if="p.past" style="color:var(--gold)">{{p.past}}</small>
    <small>{{p.note}}<span v-if="pref==='省錢'"> · {{Number.isFinite(p.price)?p.price+' 元':'費用未知'}}</span><span v-if="p.reason"> · {{p.reason}}</span></small>
    <small v-if="p.id===chosen.id">{{p.detail}}</small></button>
-   <details><summary>現在走，還是晚點出發？</summary>
-   <div class="pref"><button v-for="m in [0,10,20]" :key="m" :class="{gold:offset===m}" @click="offset=m">{{m?'＋'+m+' 分':'現在'}}</button></div>
-   <small>行程 {{plans[0].time}} 分 · 從現在算約 {{offset+plans[0].time}} 分。只推算能否趕上已知公車；無下一班資料時暫估等 8 分。車位與天氣固定，非預測。</small></details>
-   <details><summary>為什麼推薦{{plans[0].title}}？</summary>
-   <p>{{pref==='省錢'?'雨天和自備車限制優先，其餘按自填費用由低到高排列。':pref==='一般'?'先避開餘量低、車位未知和站旁陡坡，再比較完整時間。':pref==='最快'?'依估計總時間排列，仍避開雨天騎乘。':'先避開餘量和坡度風險，再選步行時間短的方案。'}}{{wet||pref==='避雨'?' 機車與單車暫不推薦。':''}}</p>
-   <p v-for="p in plans.slice(1)" :key="p.id">{{p.title}} · {{p.reason||(!p.pts?p.note:'步行 '+p.walk+' 分，合計 '+p.time+' 分')}}</p>
-   </details>
-   <small>{{busStamp}} · 粗估，非導航<br>市府停車 · {{lots[2]}}</small>
   </template>
-  <details><summary>調整偏好與估算方式</summary>
-  <label><input type="checkbox" v-model="rainTest"/> 模擬下雨</label>　
-  <label><input type="checkbox" v-model="car"/> 有汽車</label>　
-  <label><input type="checkbox" v-model="scooter"/> 有機車</label>
-  <p>接駁半徑 {{radius}} m。步行與單車直線 × 1.25，時速 4.5、13.8 km。公車站間折線 × 1.15，時速 15 km，缺資料或趕不上暫估等 8 分鐘。捷運限臺北市內路網，每站間 2 分、每線候車 4 分、轉線步行 3 分、進出站合計 2 分。未核對末班或服務異常。</p>
-  <p>假設自備車在起點。汽機車距離用直線 × 1.35，時速 21、23.4 km，停車 5、3 分。格數只加總有回報的場站，未含所有路邊格。未計塞車、單行道、費率及車種禁行。</p>
-  <p>低於 3 輛或格視為餘量低，站旁地形達 5° 提醒。即時模式用 Open-Meteo 起點降水估計。快照日期不同，只供試算。</p>
-  </details></template>
-  <button v-if="tab===1" @click="go(5)">我的收藏 →</button>
+ </template>
   <details :open="tab===3"><summary>範圍與詳細路線</summary>
   <div class="tools"><button v-for="n in [300,500,800]" :key="n" :class="{gold:radius===n}" @click="radius=n">{{n}} m</button><button @click="safe=!safe" :class="{gold:safe}">優先餘裕</button></div>
   <p v-if="tab===1">起點可借 {{options.rent.length}} 站 · 終點可還 {{options.ret.length}} 站</p>
@@ -105,7 +86,12 @@
   <small>{{routeNote}}</small></details>
  </div>
  <template v-else-if="tab===4">
-   <p>11 月 23 日 · 13 份觀測</p><div class="big">{{frame[0]}}</div>
+   <div class="dataMode">
+    <strong>其他頁面的資料模式</strong>
+    <button class="action" @click="toggle" :disabled="offline">{{offline?'開發模式 · 僅提供快照':demo?'切換回即時資料':'切換快照'}}</button>
+    <small>目前使用{{demo?'內附快照':'即時資料'}}，不影響下方回放。</small>
+   </div>
+   <p>YouBike · 11 月 23 日 · 13 份觀測</p><div class="big">{{frame[0]}}</div>
    <input type="range" min="0" max="12" v-model.number="idx"/>
    <button class="action" @click="playing=!playing">{{playing?'暫停':'播放快照'}}　{{idx+1}} / 13</button>
    <small>橘色空車、青色有車、灰色無有效觀測。沿用內附位置，無法顯示缺座標站。</small>
@@ -180,15 +166,15 @@
 module.exports={
  data(){return {
  road:[],facet:0,query:'',compact:false,focusItem:null,limit:40,previousBikes:{},
- cost:[null,null,0,null,null,null],offset:0,pref:"一般",car:true,scooter:true,lots:[[],{},"讀取中"],choice:-1,mm:null,rainTest:false,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
+ cost:[null,null,0,null,null,null],pref:"一般",lots:[[],{},"讀取中"],choice:-1,mm:null,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
  icons:[['城市總覽','M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17'],['智慧轉乘','M6 20a3 3 0 1 1 0-6 3 3 0 1 1 0 6M18 10a3 3 0 1 1 0-6 3 3 0 1 1 0 6M9 17h8a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h8'],['自行車','M5 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M19 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M5 16l4-8h7l-5 8H5m6 0L8 5H5m14 11L15 4h3'],['大眾運輸','M5 4Q12 1 19 4v13H5zM5 11h14M8 14h1m6 0h1M9 17l-4 5m10-5 4 5M8 20h8'],['歷史回放','M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2'],['收藏','M6 3h12v18l-6-5-6 5z']],
- titles:[['臺北市','TAIPEI  /  MOBILITY'],['轉乘 Plan B','TRANSFER'],['YouBike 2.0','BIKE SHARE'],['公車 × 捷運','TRANSIT'],['城市回放','REPLAY'],['我的通勤','SAVED TRIPS']],
+ titles:[['臺北市','TAIPEI  /  MOBILITY'],['轉乘 Plan B','TRANSFER'],['YouBike 2.0','BIKE SHARE'],['公車 × 捷運','TRANSIT'],['歷史','HISTORY'],['我的通勤','SAVED TRIPS']],
  fleet:[],district:'全市',filter:'所有站',info:{},rows:[],net:{metro:[],exits:[],stops:{},height:{}},bus:[],frames:[],idx:0,playing:false,keyword:'',search:'',pick:'a',safe:false,radius:500,
  a:['科技大樓',25.02612,121.543462],b:['大安森林公園',25.0334,121.535],from:'科技大樓',to:'大安森林公園',saved:[],sky:'',routeNote:'',track:false,previous:'',change:'',
  show:{bike:true,metro:true,exit:false,bus:false},layerNames:{bike:'單車',metro:'捷運',exit:'出口',bus:'公車'}
  }},
  computed:{
- menus(){return [[1,'智慧轉乘',this.icons[1][1]],[2,'YouBike',this.icons[2][1]],[3,'公車','M4 18V6Q4 3 8 3H16Q20 3 20 6V18ZM4 13H20M7 16H8M16 16H17M7 18V21M17 18V21M9 6H15'],[6,'捷運',this.icons[3][1]],[7,'停車場','M3 3H21V21H3ZM9 17V7H13A3 3 0 1 1 13 13H9'],[8,'路邊停車','M3 2V22M21 2V22M7 8H17L19 16H5ZM8 8L9 5H15L16 8M6 16V19M18 16V19M8 12H9M15 12H16']]},
+ menus(){return [[1,'智慧轉乘',this.icons[1][1]],[2,'YouBike',this.icons[2][1]],[3,'公車','M4 18V6Q4 3 8 3H16Q20 3 20 6V18ZM4 13H20M7 16H8M16 16H17M7 18V21M17 18V21M9 6H15'],[6,'捷運',this.icons[3][1]],[7,'停車場','M3 3H21V21H3ZM9 17V7H13A3 3 0 1 1 13 13H9'],[8,'路邊停車','M3 2V22M21 2V22M7 8H17L19 16H5ZM8 8L9 5H15L16 8M6 16V19M18 16V19M8 12H9M15 12H16'],[4,'歷史',this.icons[4][1]]]},
  metroLines(){return [
  ['文湖','動物園 木柵 萬芳社區 萬芳醫院 辛亥 麟光 六張犁 科技大樓 大安 忠孝復興 南京復興 中山國中 松山機場 大直 劍南路 西湖 港墘 文德 內湖 大湖公園 葫洲 東湖 南港軟體園區 南港展覽館'],
  ['板南','龍山寺 西門 台北車站 善導寺 忠孝新生 忠孝復興 忠孝敦化 國父紀念館 市政府 永春 後山埤 昆陽 南港 南港展覽館'],
@@ -324,7 +310,7 @@ module.exports={
  detail:lot.r[0]+' · '+(lot.n==null?(prior(lot)==null?'餘位未知':'上次剩 '+prior(lot)+' 格，現況未知'):'剩 '+lot.n+' 格')+' · 行駛 '+drive+'＋停車 '+park+'＋走 '+walk+' 分（'+Math.round(lot.d)+' m）'+(this.pref==='省錢'&&lot.r[6]?' · 場站費率節錄：'+lot.r[6]:''),pts:[this.a,lot.r,this.b]}
  })},
  closest(){return this.activeRows.map(r=>({r,d:this.dist(this.a,this.pt(r))})).sort((x,y)=>x.d-y.d)[0]},
- wet(){return this.rainTest||this.mm>0},
+ wet(){return this.mm>0},
  terrain(){return Math.max(-1,...(this.options.pair||[]).map(v=>this.net.height[v.row[0]]?.[1]??-1))},
  plans(){
  const walk=m=>Math.ceil(m*1.25/75),rain=this.wet,steep=this.terrain>=5
@@ -339,7 +325,7 @@ module.exports={
  let stops=this.net.stops[r.key].filter(s=>s[0]>=r.start[0]&&s[0]<=r.end[0]).map(s=>[s[2],s[3],s[4]])
  let m=stops.slice(1).reduce((n,s,i)=>n+this.dist(stops[i],s),0)
  let first=walk(this.dist(this.a,stops[0])),w=first+walk(this.dist(this.b,stops.at(-1))),ride=Math.ceil(m*1.15/250)
- let eta=(this.bus[2]?.[r.start[1]]??-1)-60*this.offset,guess=eta<0||eta<first*60,wait=guess?8:Math.ceil(eta/60)-first,t=w+wait+ride
+ let eta=(this.bus[2]?.[r.start[1]]??-1),guess=eta<0||eta<first*60,wait=guess?8:Math.ceil(eta/60)-first,t=w+wait+ride
  return {id:1,title:'公車 '+r.name,time:t,walk:w,note:'走 '+w+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分',detail:(guess?'':('約 '+Math.ceil(eta/60)+' 分到站 · '))+Math.round(r.walk)+' m 接駁 · '+r.start[2]+' → '+r.end[2],pts:[this.a,...stops,this.b]}
  }).sort((a,b)=>a.time-b.time)[0]
  out.push(bus||{id:1,title:'公車',note:'範圍內找不到直達公車'})
@@ -347,7 +333,7 @@ module.exports={
  const rows=out.map(p=>{
  let why=[]
  if(!p.pts)return {...p,group:3}
- if(p.id===3&&!this.car||p.id===4&&!this.scooter)return {...p,group:2,reason:'未使用此車種'}
+
  if((rain||this.pref==='避雨')&&[0,4].includes(p.id))return {...p,group:2,reason:'雨天不建議騎乘'}
  if(p.uncertain)why.push('無法確認餘位')
  if(p.low)why.push('餘量低')
@@ -403,9 +389,9 @@ module.exports={
  },
  watch:{
  curb(){this.read('curb')},
- query(){this.focusItem=null;this.limit=40;this.paint()},offset(){this.choice=-1;this.draw()},cost:{deep:true,handler(){this.choice=-1;this.draw()}},
- parking(){this.read('parking')},pref(){this.choice=-1;this.draw()},car(){this.choice=-1;this.draw()},scooter(){this.choice=-1;this.draw()},collapsed(){if(this.tab===1)this.fit()},
- rainTest(){this.choice=-1;this.draw()},mm(){this.draw()},
+ query(){this.focusItem=null;this.limit=40;this.paint()},cost:{deep:true,handler(){this.choice=-1;this.draw()}},
+ parking(){this.read('parking')},pref(){this.choice=-1;this.draw()},collapsed(){if(this.tab===1)this.fit()},
+ mm(){this.draw()},
  gps(){this.read('gps')},bikes(){this.read('bikes')},network(){this.read('network')},replay(){this.read('replay')},arrivals(){this.read('arrivals')},
  show:{deep:true,handler(){this.draw()}},idx(){this.draw()},safe(){this.draw()},radius(){this.fit()},
  pairKey(k){if(this.track&&this.previous!==k){this.change='原組合已改變，請確認新方案';this.previous=k}},
@@ -480,7 +466,7 @@ module.exports={
  gl.on('error',e=>{if(e.error?.message?.includes('.mvt')&&!gl?.queryRenderedFeatures().length)fallback()})
  }catch{fallback()}
  },
- firstMatch(){let r=this.report.items[0];if(r)this.inspectRow(r)},
+
  resetData(){this.facet=0;this.query='';this.district='全市';this.focusItem=null;this.notice='';this.open=false;this.compact=false;this.limit=40;this.map?.setView(this.tab===6?[25.069,121.538]:[25.053,121.54],this.tab===6?12:13);this.paint()},
  nearMe(){
  if(!navigator.geolocation){this.notice='無定位功能';return}
@@ -566,7 +552,12 @@ module.exports={
  clearInterval(this.trainTimer);if(this.atlas){this.resetData();return}
  if(i===1)this.fit();else{this.map?.setView([25.047,121.539],13);this.draw()}
  },
- toggle(){if(!this.offline){this.demo=!this.demo;this.road=[];this.previousBikes={};this.lots=[[],{},'讀取中'];this.bus=[];this.fleet=[];this.rows=[];this.info={};this.go(this.tab)}},
+ toggle(){
+ if(this.offline||this.tab!==4)return
+ this.demo=!this.demo
+ this.previousBikes={}
+ this.mode='4:'+Number(this.demo)
+ },
  pt(r){return [r[1],r[2],r[3]]},
  ll(p){return [p[1],p[2]]},
  dist(p,q){let rad=Math.PI/180;return 12742000*Math.asin(Math.sqrt(Math.sin((p[1]-q[1])*rad/2)**2+Math.cos(p[1]*rad)*Math.cos(q[1]*rad)*Math.sin((p[2]-q[2])*rad/2)**2))},
@@ -586,7 +577,7 @@ module.exports={
  setPoint(v,k){this.search="";this[k]=v.slice(0,3);this.from=this.a[0];this.to=this.b[0];this.pick=k==='a'?'b':'a';this.track=false;this.go(1)},
  swap(){let v=this.a;this.a=this.b;this.b=v;this.setPoint(this.a,'a')},
  restore(v){this.b=v[1];this.setPoint(v[0],'a')},
- save(){if(!this.saved.some(s=>JSON.stringify(s)===JSON.stringify([this.a,this.b])))this.saved.push([this.a,this.b]);this.persist();this.notice='已收藏這趟行程'},
+ save(){if(!this.saved.some(s=>JSON.stringify(s)===JSON.stringify([this.a,this.b])))this.saved.push([this.a,this.b]);this.persist();this.go(5)},
  remove(i){this.saved.splice(i,1);this.persist()},
  persist(){try{localStorage.setItem('pb-trips',JSON.stringify(this.saved))}catch{this.notice='瀏覽器未允許儲存'}},
  locate(){if(!navigator.geolocation){this.notice='此裝置不支援定位';return}
@@ -835,4 +826,8 @@ module.exports={
 .city.observing .leaflet-tile-pane,.city .leaflet-tile-pane{filter:none}
 .city.night .cartobase,.city.night .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.8)}
 @media(max-width:820px){.city .cartobase{top:48px;bottom:calc(54px + env(safe-area-inset-bottom))}}
+.city .dataMode{padding:12px 0;border-bottom:1px solid var(--edge)}
+.city .dataMode .action:disabled{cursor:default;opacity:.75}
+@media(max-width:1250px){.city nav button span{display:none}}
+@media(max-width:820px){.city nav button{width:14%;min-width:0}}
 </style>

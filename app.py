@@ -460,14 +460,12 @@ def 原頁(初始, 強制):
     """)
     solara.Style(外觀)
     分頁, 切換 = solara.use_state(初始)
-    展示, 選展示 = solara.use_state(強制)
+    展示 = 強制
     with solara.Row(classes=["nav14"]):
         solara.HTML(tag="div", unsafe_innerHTML='<span class="brand">◉　PLAN B</span>')
         for 名稱 in ["轉乘", "即時", "歷史"]:
             solara.Button(名稱, color="primary", outlined=分頁 != 名稱,
                           on_click=lambda 名稱=名稱: 切換(名稱))
-    if 分頁 != "歷史" and tdx.即時模式:
-        solara.Checkbox(label="快照展示（停止本頁 API 更新）",value=展示,on_value=選展示)
     if 分頁 == "轉乘":
         轉乘頁(展示)
     elif 分頁 == "歷史":
@@ -489,7 +487,7 @@ def Page():
     展示 = 展示值 == "1" or not tdx.即時模式
     tick = use_定時檢查()
     if 分頁 in ("bike", "history"):
-        solara.Button("← 轉乘 Plan B", on_click=lambda: 設定("1:" + 展示值))
+        solara.Button("← 返回歷史" if 分頁 == "history" else "← 返回 YouBike", on_click=lambda: 設定(("4:" if 分頁 == "history" else "2:") + 展示值))
         原頁("歷史" if 分頁 == "history" else "即時", 展示)
     else:
         地圖頁(tick, 分頁, 展示, 模式, 設定)
