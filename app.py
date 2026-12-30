@@ -11,6 +11,7 @@ from datetime import datetime
 import tdx
 import history
 import plan_b
+import transit
 
 import pandas as pd
 import plotly.express as px
@@ -440,7 +441,7 @@ def 轉乘頁(展示):
 
 
 @solara.component
-def Page():
+def 原頁(初始, 強制):
     solara.Style("""
     .v-application {width:100%; max-width:100vw; min-width:0;}
     .solara-content-main, .solara-autorouter-content {width:100%; max-width:100vw; min-width:0;}
@@ -458,8 +459,8 @@ def Page():
     @media(max-width:600px) {.w5-page h1 {font-size:24px;} .w5-page .v-row {margin:0;}}
     """)
     solara.Style(外觀)
-    分頁, 切換 = solara.use_state("轉乘")
-    展示, 選展示 = solara.use_state(not tdx.即時模式)
+    分頁, 切換 = solara.use_state(初始)
+    展示, 選展示 = solara.use_state(強制)
     with solara.Row(classes=["nav14"]):
         solara.HTML(tag="div", unsafe_innerHTML='<span class="brand">◉　PLAN B</span>')
         for 名稱 in ["轉乘", "即時", "歷史"]:
@@ -473,3 +474,36 @@ def Page():
         歷史頁()
     else:
         即時頁(展示)
+
+@solara.component_vue("city.vue")
+def 城市(bikes: str, network: str, replay: str, arrivals: str, gps: str, mode: str,
+       on_mode=None, offline: bool = True):
+    pass
+
+
+@solara.component
+def Page():
+    solara.Title("轉乘 Plan B")
+    模式, 設定 = solara.use_state("0:1" if not tdx.即時模式 else "0:0")
+    分頁, 展示值 = 模式.split(":")
+    展示 = 展示值 == "1" or not tdx.即時模式
+    tick = use_定時檢查()
+    if 分頁 in ("bike", "history"):
+        solara.Button("← 轉乘 Plan B", on_click=lambda: 設定("0:" + 展示值))
+        原頁("歷史" if 分頁 == "history" else "即時", 展示)
+    else:
+        地圖頁(tick, 分頁, 展示, 模式, 設定)
+
+
+@solara.component
+def 地圖頁(tick, 分頁, 展示, 模式, 設定):
+    歷史 = 分頁 == "4"
+    車況 = solara.use_memo(lambda: transit.bikes(tdx.取得即時資料("Taipei", 展示 or 歷史)),
+                          [tick if not 歷史 else 0, 展示, 歷史])
+    公車 = 分頁 in ("1","3")
+    班次 = solara.use_memo(lambda: transit.arrivals(展示) if 公車 else "",
+                          [tick if 公車 else 0, 展示, 公車])
+    車輛 = solara.use_memo(lambda: transit.arrivals(展示, True) if 分頁 == "3" else "",
+                          [tick if 分頁 == "3" else 0, 展示, 分頁 == "3"])
+    城市(gps=車輛, bikes=車況, network=transit.network(), replay=transit.replay() if 歷史 else "",
+       arrivals=班次, mode=模式, on_mode=設定, offline=not tdx.即時模式)

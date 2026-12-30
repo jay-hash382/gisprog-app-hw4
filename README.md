@@ -1,8 +1,14 @@
-# 轉乘 Plan B｜下捷運後，YouBike 沒車怎麼辦？
+# 轉乘 Plan B
 
-我想解決的是下捷運走到站點才發現沒車，或是好不容易借到車，到目的地卻沒位置還。首頁可以挑兩個臺北市捷運站當地標，選 300、500 或 800 公尺，找兩端都能用的站。也可以直接開 Google 地圖查公車或捷運替代路線，這個連結會把兩個地標的座標交給 Google，沒有另外抓公車到站資料。
+下捷運後，先看附近有沒有車、目的地有沒有空位。車太少時，切到公車圖示，比較兩端步行範圍內能直達的公車。六個圖示依序是總覽、轉乘、單車、公車與捷運、歷史回放、收藏。收藏只存在目前瀏覽器。
 
-## 現場展示
+## 地圖資料與限制
+
+- network.json.gz 整理自[臺北捷運出入口](https://data.taipei/dataset/detail?id=cfa4778c-62c1-497b-b704-756231de348b)、臺北市公車 [GetStop](https://tcgbusfs.blob.core.windows.net/blobbus/GetStop.gz)、[GetRoute](https://tcgbusfs.blob.core.windows.net/blobbus/GetRoute.gz) 和 HW9 的 20 公尺地形取樣。政府開放資料依[政府資料開放授權條款第 1 版](https://data.gov.tw/license)使用。站旁地形不等於沿路坡度。
+- 市府 [到站秒數](https://tcgbusfs.blob.core.windows.net/blobbus/GetEstimateTime.gz) 與 [GPS](https://tcgbusfs.blob.core.windows.net/blobbus/GetBusData.gz) 分開更新，各自共用 60 秒快取，不計入 TDX。快照模式或抓取失敗使用 2026/12/30 的兩份歷史檔。各圖層時間不同，不能把歷史預估當成現在的班次。直達以同方向站序篩選，未核對所有支線與實際發車。
+- 底圖與 Leaflet 仍需連網。主動查地址、路線或天氣時，查詢內容或座標會分別送往 Nominatim、routing.openstreetmap.de 或 Open-Meteo。路網與搜尋資料 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，天氣來自 [Open-Meteo](https://open-meteo.com/)。公共服務有用量限制，路線與時間僅供估算，無法保證抵達時仍有車位。
+
+## 原版轉乘頁與展示範例
 
 - 在 Render 的轉乘或即時頁勾選「快照展示」，這個分頁就會改讀內附快照，不影響其他人。重新整理會回到部署預設。若整場都不能扣點，事前把 Render 的 TDX_MODE 設為 snapshot 並重新部署，避免第一次載入就嘗試連線。開發環境不設 TDX_MODE 即可。
 - 試試科技大樓 → 大安森林公園，500 m。11/10 快照裡最近的站沒車，走到復興南路二段273號前的直線距離約 53 m，有 1 輛。用真實車況時請重新確認。

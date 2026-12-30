@@ -1,0 +1,85 @@
+"""轉乘頁資料層；不啟動背景工作。"""
+import base64
+import gzip
+import json
+import threading
+import time
+from functools import lru_cache
+from pathlib import Path
+
+import requests
+import zlib
+import history
+from plan_b import 捷運
+
+ROOT = Path(__file__).parent
+lock = threading.Lock()
+last = {}
+retry = {}
+
+
+def pack(obj):
+    raw = json.dumps(obj, ensure_ascii=False, separators=(',', ':'), allow_nan=False).encode()
+    return base64.b64encode(gzip.compress(raw, compresslevel=3, mtime=0)).decode()
+
+
+@lru_cache(maxsize=1)
+def network():
+    data = json.loads(gzip.decompress((ROOT / 'network.json.gz').read_bytes()))
+    data['districts'] = json.loads((ROOT/'district_lookup.json').read_text(encoding='utf8'))['對照']
+    data['metro'] = [[k,*v] for k,v in 捷運.items()]
+    return pack(data)
+
+
+@lru_cache(maxsize=1)
+def replay():
+    frames = []
+    df = history._查詢("SELECT 抓取時間, StationUID, 空車 FROM 歷史 ORDER BY 抓取時間")
+    for t, group in df.groupby('抓取時間'):
+        frames.append([t.strftime('%H:%M'), dict(zip(group.StationUID,group.空車.astype(int)))])
+    return pack(frames)
+
+
+def arrivals(snapshot, gps=False):
+    name = "BusData" if gps else "EstimateTime"
+    with lock:
+        if not snapshot and time.monotonic() >= retry.get(name, 0):
+            try:
+                r = requests.get('https://tcgbusfs.blob.core.windows.net/blobbus/Get'+name+'.gz',timeout=(3,6))
+                r.raise_for_status()
+                buf = r.content
+                obj = json.loads(gzip.decompress(buf) if buf.startswith(b'\x1f\x8b') else buf)
+                if not obj['BusInfo'] or not obj['EssentialInfo']['UpdateTime']:
+                    raise ValueError('缺少班次')
+                last[name] = obj
+            except (ValueError, KeyError, TypeError, OSError, EOFError, zlib.error):
+                last[name] = None
+            retry[name] = time.monotonic() + 60
+        live = not snapshot and last.get(name) is not None
+        data = last[name] if live else json.loads(gzip.decompress((ROOT/('gps.json.gz' if gps else 'arrival.json.gz')).read_bytes()))
+        if gps:
+            return pack([data['EssentialInfo']['UpdateTime'], live, vehicles(data)])
+        eta = {str(i['StopID']):int(i['EstimateTime']) for i in data['BusInfo']
+               if str(i.get('EstimateTime','')).isdigit() and str(i.get('GoBack')) in ('0','1')}
+        return pack([data['EssentialInfo']['UpdateTime'],live,eta])
+
+
+def bikes(r):
+    cols = ['StationUID','站名','緯度','經度','可借車','可還空位','ServiceStatus']
+    table = r['表'].loc[r['表'].有座標,cols]
+    return pack(dict(rows=json.loads(table.to_json(orient='values',force_ascii=False)),
+                     time=str(r['資料時間'])[:19], first=str(r['最早資料時間'])[:19],
+                     fallback=r['抓取時間'] is None,
+                     error=' '.join(filter(None,[r['錯誤'],r['站點錯誤']]))))
+
+
+def vehicles(data):
+    points = []
+    for r in data['BusInfo']:
+        try:
+            y, x = float(r['Latitude']), float(r['Longitude'])
+            if int(r['RouteID']) > 0 and 24.92 < y < 25.23 and 121.4 < x < 121.69:
+                points.append([str(r['RouteID']), y, x, r['DataTime']])
+        except (TypeError, ValueError, KeyError):
+            continue
+    return points
