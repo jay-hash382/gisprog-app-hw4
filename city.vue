@@ -51,6 +51,7 @@
  <button class="foldbtn" title="收合或展開" @click="collapsed=!collapsed">{{collapsed?'＋':'−'}}</button>
  <div class="eyebrow"><em>TPE · 0{{tab===4?7:tab+1}}</em>　{{titles[tab][1]}}</div>
  <h1>{{titles[tab][0]}}</h1>
+ <button v-if="collapsed&&tab===1" class="routeSummary" @click="collapsed=false">{{chosen.title}} · 約 {{chosen.time}} 分<br><small>{{chosen.status}}　展開比較</small></button>
  <template v-if="!collapsed">
  <div class="status" :class="{warn:demo||info.fallback||info.error||tab===4}">{{tab===1?'YouBike · ':''}}{{tab===4?'歷史快照 · 2026/11/23':(demo||info.fallback?'非即時 · 快照 ':info.error?'更新異常 ':'TDX · ')+(info.time||'載入中')}}</div>
  <small v-if="info.error">{{info.error}}</small>
@@ -59,16 +60,16 @@
   <div class="inputs"><button @click="pick='b'" :class="{gold:pick==='b'}">終</button><input v-model="to" aria-label="目的地" @focus="$event.target.select();pick='b';search='b'" @input="search='b'" @keyup.enter="chooseFirst" placeholder="選擇目的地"/><button title="收藏行程" @click="save">☆</button></div>
   <div class="found" v-if="search"><button @click="address">以地址或地標搜尋 OSM ↗</button><button v-for="(v,i) in matches" :key="i" @click="choose(v)">{{v[0]}}</button><button @click="search='';from=a[0];to=b[0]">關閉搜尋</button></div>
   <template v-if="tab===1">
-  <small>點地圖選{{pick==='a'?'起點':'目的地'}} · 點方案看路線示意</small>
+  <small>點地圖選{{pick==='a'?'起點':'目的地'}} · 點方案看路線 · 虛線為步行</small>
   <p v-if="from!==a[0]||to!==b[0]">請選取搜尋結果以更新行程。</p>
   <template v-else-if="rows.length">
    <div class="alertB" v-if="closest&&closest.d<=radius&&closest.r[4]===0">最近的 {{closest.r[1]}} 沒車，已跳過</div>
    <div class="climate">{{mm==null?'未計降雨':'起點降雨 '+mm+' mm'}} · {{terrain<0?'缺坡度資料':'站旁最大坡度 '+terrain.toFixed(1)+'°'}}{{terrain>=5?' 偏陡':''}}</div>
-   <button v-for="(p,i) in plans" :key="p.id" class="trip" :class="{current:p.id===chosen.id}" :disabled="!p.pts" @click="choice=p.id;draw()">
-   <b>{{p.title}} <em v-if="!i">推薦</em></b><strong>{{p.pts?'約 '+p.time+' 分':'—'}}</strong>
+   <button v-for="(p,i) in plans" :key="p.id" class="trip" :class="{current:p.id===chosen.id}" :disabled="!p.pts" @click="chooseRoute(p.id)">
+   <b>{{p.title}} <em v-if="!i&&p.sections?.length">推薦</em></b><strong>{{p.pts?(p.sections?.length?'約 ':'粗估 ')+p.time+' 分':'—'}}</strong>
    <small v-if="p.past" style="color:var(--gold)">{{p.past}}</small>
    <small>{{p.note}}<span v-if="p.reason"> · {{p.reason}}</span></small>
-   <small v-if="p.id===chosen.id">{{p.detail}}</small></button>
+   <small v-if="p.id===chosen.id">{{p.detail}}<br v-if="p.detail"/>{{p.status}}</small></button>
   </template>
  </template>
   <div class="tools"><button v-for="n in [300,500,800]" :key="n" :class="{gold:radius===n}" @click="radius=n">{{n}} m</button></div>
@@ -146,8 +147,8 @@
 <div class="legend" v-if="!atlas&&tab!==4&&tab!==1"><span>可借</span><i></i> 0　1–2　3–9　10+　灰：停用／未知</div>
 <div v-if="help" class="explain"><button @click="help=false">關閉 ×</button><h2>資料與使用限制</h2>
 <p>TDX 臺北市 YouBike｜{{info.first}} ～ {{info.time}}（UTC+8）。即時模式每 10 分鐘最多更新一次，快照非即時。合計只計營運中有效數值。車輛與空位無法預留。</p>
-<p v-if="tab===1">公車 GPS · {{fleet.length?(fleet[1]?'市府回報 ':'歷史快照 ')+fleet[0]:'讀取中'}}。捷運線為站序示意。停車資料 · {{lots[2]}}</p>
-<p>捷運代表點來自 2026/10/23 課堂 TDX 資料。臺北市資料大平臺提供出口、站序與到站預估。公車依同路線同方向的先後站序搜尋，可能有區間車與停駛，未保證趕得上。示意線不代表道路。</p>
+<p v-if="tab===1">公車 GPS · {{fleet.length?(fleet[1]?'市府回報 ':'歷史快照 ')+fleet[0]:'讀取中'}}。捷運使用 OSM 軌道，公車使用市府路線軌跡。停車資料 · {{lots[2]}}</p>
+<p>捷運代表點來自 2026/10/23 課堂 TDX 資料。臺北市資料大平臺提供出口、站序與到站預估。公車依同路線同方向的先後站序搜尋，可能有區間車與停駛，未保證趕得上。道路依 OpenStreetMap 2026/12/30 路網估算，未涵蓋完整轉向限制、施工管制和即時車流，僅供比較。缺少軌跡時不畫直線。</p>
 <p>起終點以直線距離篩選。地形來自 HW9 20 m DEM，不是道路坡度。歷史回放用 11/23 車況及內附座標，沒有推估快照間的狀態。</p>
 <p>地址搜尋僅在按下後傳給 OpenStreetMap Nominatim。定位僅經同意取得。即時比較會傳起點約略座標，手動查天氣會送地圖中心到 Open-Meteo。底圖需要網路。資料依政府資料開放授權條款第 1 版，路網 © OpenStreetMap contributors。</p></div>
 </div>
@@ -155,6 +156,7 @@
 <script>
 module.exports={
  data(){return {
+ railTracks:null,busTracks:null,routeResult:null,pathError:false,
  road:[],facet:0,query:'',compact:false,focusItem:null,limit:40,previousBikes:{},
  lots:[[],{},"讀取中"],choice:-1,mm:null,tab:1,demo:true,dark:false,wide:true,open:false,help:false,collapsed:false,clock:'',notice:'',layers:false,selected:null,
  icons:[['城市總覽','M2 5l6-3 8 3 6-3v17l-6 3-8-3-6 3zM8 2v17M16 5v17'],['智慧轉乘','M6 20a3 3 0 1 1 0-6 3 3 0 1 1 0 6M18 10a3 3 0 1 1 0-6 3 3 0 1 1 0 6M9 17h8a2.5 2.5 0 0 0 0-5H7a2.5 2.5 0 0 1 0-5h8'],['自行車','M5 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M19 20a4 4 0 1 1 0-8 4 4 0 1 1 0 8M5 16l4-8h7l-5 8H5m6 0L8 5H5m14 11L15 4h3'],['大眾運輸','M5 4Q12 1 19 4v13H5zM5 11h14M8 14h1m6 0h1M9 17l-4 5m10-5 4 5M8 20h8'],['歷史回放','M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2'],['收藏','M6 3h12v18l-6-5-6 5z']],
@@ -199,13 +201,13 @@ module.exports={
  if(!hit(name))continue
  const row={name,pos:[y,x],v,color:ramp(v==null?null:v===0?1:v<8?.85:v<18?.65:v<30?.4:0),size:4,value:v==null?'—':v+' km/h',detail:'GPS 回報 '+time+' · '+(v==null?'未回報速度':v+' km/h')}
  items.push(row);if(!grouped.has(name))grouped.set(name,[]);grouped.get(name).push(row)}
- const list=[...grouped].map(([name,rows])=>({...rows[0],value:rows.length+' 輛',count:rows.length,detail:rows.length+' 輛回報 · 線條按站序連接，非實際軌跡。'})).sort((a,b)=>b.count-a.count)
+ const list=[...grouped].map(([name,rows])=>({...rows[0],value:rows.length+' 輛',count:rows.length,detail:rows.length+' 輛回報 · 線條取自市府路線軌跡，缺資料的方向不畫線。'})).sort((a,b)=>b.count-a.count)
  const speed=items.filter(r=>r.v!=null)
  const bins=[['停',0,0],['1–7',1,7],['8–17',8,17],['18–29',18,29],['30+',30,130]].map(([name,lo,hi])=>[name,speed.filter(r=>r.v>=lo&&r.v<=hi).length,ramp(lo===0?1:lo<8?.85:lo<18?.65:lo<30?.4:0)])
  const selected=this.focusItem?.name
  return {...d,bins,name:'公車動態',code:'CITY BUSES · GPS',items:selected?items.filter(r=>r.name===selected):items,
  metrics:[['GPS 回報',num(items.length)],['平均 km/h',speed.length?(sum(speed,'v')/speed.length).toFixed(1):'—'],['路線',list.length]],
- stamp:this.fleet.length?(this.fleet[1]?'市府回報 ':'歷史快照 ')+this.fleet[0]:'讀取中',note:'停止 '+speed.filter(r=>!r.v).length+' 輛 · 點選路線查看站序與車輛',key:'停止　 8　 18　 30+ km/h　灰色為缺值',
+ stamp:this.fleet.length?(this.fleet[1]?'市府回報 ':'歷史快照 ')+this.fleet[0]:'讀取中',note:'停止 '+speed.filter(r=>!r.v).length+' 輛 · 點選路線查看軌跡與車輛',key:'停止　 8　 18　 30+ km/h　灰色為缺值',
  source:'臺北市公運處 ｜ DutyStatus=1、範圍內有效路線的 GPS 回報，未推演車輛位置。',
  groups:[['回報車輛最多',list,'條'],[selected||'選取路線後顯示車速',selected?grouped.get(selected)||[]:[],'輛','點地圖或排行選取公車。']]}
  }
@@ -269,7 +271,7 @@ module.exports={
  let end=this.dist(this.b,names.get(v.n))
  if(v.path.length>1&&end<=this.radius){
  let time=v.t+Math.ceil(end/60)+2
- routes.push({id:5,title:'捷運',time,walk:Math.ceil(v.d/60)+Math.ceil(end/60)+2+3*(v.lines.length-1),
+ routes.push({id:5,approach:Math.ceil(v.d/60)+Math.ceil(end/60),title:'捷運',time,walk:Math.ceil(v.d/60)+Math.ceil(end/60)+2+3*(v.lines.length-1),
  note:v.lines.join(' → ')+' · 每線估等 4 分',
  detail:v.path[0][0]+' → '+v.n+' · 兩端直線 '+Math.round(v.d)+' / '+Math.round(end)+' m · '+(v.path.length-1)+' 站',
  pts:[this.a,...v.path,this.b]})}
@@ -301,7 +303,71 @@ module.exports={
  closest(){return this.activeRows.map(r=>({r,d:this.dist(this.a,this.pt(r))})).sort((x,y)=>x.d-y.d)[0]},
  wet(){return this.mm>0},
  terrain(){return Math.max(-1,...(this.options.pair||[]).map(v=>this.net.height[v.row[0]]?.[1]??-1))},
+ pathKey(){
+ if(this.tab!==1||!this.rows.length)return ''
+ const jobs=[]
+ for(const p of this.basePlans){
+ if(!p.pts)continue
+ const t=p.pts.map(v=>this.ll(v)),a=t[0],b=t.at(-1)
+ const legs=p.id===0?[[a,t[1],1],[t[1],t[2],2],[t[2],b,1]]:
+ p.id===2?[[a,b,1]]:p.id===3||p.id===4?[[a,t[1],p.id===3?4:8],[t[1],b,1]]:
+ [[a,t[1],1],[t.at(-2),b,1]]
+ jobs.push([p.id,legs])
+ }
+ return JSON.stringify(jobs.sort((a,b)=>a[0]-b[0]))
+ },
  plans(){
+ const loaded=this.routeResult?.id===this.pathKey&&this.routeResult?.paths
+ const byId={}
+ if(loaded){
+ let i=0
+ for(const [k,legs] of JSON.parse(this.pathKey)){
+ byId[k]=this.routeResult.paths.slice(i,i+legs.length);i+=legs.length
+ }}
+ return this.basePlans.map(p=>{
+ if(!p.pts)return p
+ const roads=byId[p.id]
+ const missing=message=>({...p,sections:[],status:message+' · 時間粗估'})
+ if(!roads)return missing(this.pathError?'路網無法載入':'正在計算路線')
+ if(roads.includes(null))return missing('部分位置無法接上路網')
+ const plan={...p,sections:roads.slice()}
+ const mins=roads.map(r=>Math.ceil(r.length/({1:75,2:230,4:350,8:390})[r.mode]+r.gap/75))
+ let [a,b,c]=mins
+ if(p.id===2){plan.time=a}
+ if(p.id===0){
+ plan.time=a+b+c+2
+ plan.note='走 '+(a+c)+' · 騎 '+b+' · 借還 2 分'
+ }
+ if(p.id===3||p.id===4){
+ const park=p.id===3?5:3
+ plan.time=a+b+park
+ plan.detail=p.detail.split(' · 行駛 ')[0]+' · 行駛 '+a+'＋停車 '+park+'＋走 '+b+' 分'
+ }
+ if(p.id===1){
+ const points=this.busSection(p)
+ if(!points)return missing(this.busTracks?'缺相符的公車軌跡':'載入公車軌跡中')
+ const length=points.slice(1).reduce((v,q,i)=>v+this.dist(['',...points[i]],['',...q]),0)
+ plan.sections.push({points,length,mode:16})
+ const guess=p.etaSec==null||p.etaSec<a*60
+ const wait=guess?8:Math.ceil(p.etaSec/60)-a,ride=Math.ceil(length/250)
+ plan.time=a+b+wait+ride
+ plan.note='走 '+(a+b)+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分'
+ plan.detail=p.pts[1][0]+' → '+p.pts.at(-2)[0]
+ }
+ if(p.id===5){
+ const sections=this.railSections(p.pts.slice(1,-1))
+ if(!sections.length)return missing(this.railTracks?'缺相符的軌道':'載入軌道中')
+ for(const points of sections)plan.sections.push({points,length:points.slice(1).reduce((v,q,i)=>v+this.dist(['',...points[i]],['',...q]),0),mode:32})
+ plan.time=p.time-p.approach+a+b
+ plan.detail=p.pts[1][0]+' → '+p.pts.at(-2)[0]+' · 接駁步行 '+(a+b)+' 分'
+ }
+ const length=plan.sections.reduce((v,r)=>v+r.length,0)
+ const gap=roads.reduce((v,r)=>v+r.gap,0)
+ plan.status=(length/1000).toFixed(2)+' km'+(gap>15?' · 另估接駁 '+Math.round(gap)+' m':'')
+ return plan
+ }).sort((a,b)=>a.group-b.group||Number(!a.sections?.length)-Number(!b.sections?.length)||a.time-b.time)
+ },
+ basePlans(){
  const walk=m=>Math.ceil(m*1.25/75),rain=this.wet,steep=this.terrain>=5
  const time=walk(this.dist(this.a,this.b))
  let out=[{id:2,title:'步行',time,walk:time,note:'全程步行 · 不用等車',pts:[this.a,this.b]}]
@@ -315,7 +381,7 @@ module.exports={
  let m=stops.slice(1).reduce((n,s,i)=>n+this.dist(stops[i],s),0)
  let first=walk(this.dist(this.a,stops[0])),w=first+walk(this.dist(this.b,stops.at(-1))),ride=Math.ceil(m*1.15/250)
  let eta=(this.bus[2]?.[r.start[1]]??-1),guess=eta<0||eta<first*60,wait=guess?8:Math.ceil(eta/60)-first,t=w+wait+ride
- return {id:1,title:'公車 '+r.name,time:t,walk:w,note:'走 '+w+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分',detail:(guess?'':('約 '+Math.ceil(eta/60)+' 分到站 · '))+Math.round(r.walk)+' m 接駁 · '+r.start[2]+' → '+r.end[2],pts:[this.a,...stops,this.b]}
+ return {id:1,key:r.key,etaSec:this.bus[2]?.[r.start[1]],title:'公車 '+r.name,time:t,walk:w,note:'走 '+w+' · 等 '+wait+(guess?'（假設）':'')+' · 搭 '+ride+' 分',detail:(guess?'':('約 '+Math.ceil(eta/60)+' 分到站 · '))+Math.round(r.walk)+' m 接駁 · '+r.start[2]+' → '+r.end[2],pts:[this.a,...stops,this.b]}
  }).sort((a,b)=>a.time-b.time)[0]
  out.push(bus||{id:1,title:'公車',note:'範圍內找不到直達公車'})
  out.push(...this.motors,this.rail)
@@ -371,15 +437,99 @@ module.exports={
  return result.sort((x,y)=>x.walk-y.walk)}
  },
  watch:{
+ pathKey(){this.findPaths()},railTracks(){if(this.tab===1)this.draw()},busTracks(){if(this.tab===1)this.draw()},
  curb(){this.read('curb')},
  query(){this.focusItem=null;this.limit=40;this.paint()},
- parking(){this.read('parking')},collapsed(){if(this.tab===1)this.fit()},
+ parking(){this.read('parking')},collapsed(){if(this.tab===1)this.$nextTick(()=>this.chosen.sections?.length?this.frameRoute():this.fit())},
  mm(){this.draw()},
  gps(){this.read('gps')},bikes(){this.read('bikes')},network(){this.read('network')},replay(){this.read('replay')},arrivals(){this.read('arrivals')},
  show:{deep:true,handler(){this.draw()}},idx(){this.draw()},radius(){this.fit()},
  pairKey(k){if(this.track&&this.previous!==k){this.change='原組合已改變，請確認新方案';this.previous=k}},
  },
  methods:{
+ async loadLines(){
+ const fetchLine=async name=>{
+ const res=await fetch('/planb-routes/taipei-'+name+'.json.gz')
+ if(!res.ok)throw Error(name)
+ return Object.freeze(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).json())
+ }
+ await Promise.all(['rail','bus'].map(async name=>{
+ try{this[name+'Tracks']=await fetchLine(name)}
+ catch{this[name+'Tracks']=Object.freeze({})}
+ if(!this.dead)this.draw()
+ }))
+ },
+ railSections(stations){
+ let paths=[]
+ for(let i=1;i<stations.length;i++){
+ let a=stations[i-1][0],b=stations[i][0]
+ let path=this.railTracks?.[a+'|'+b]||this.railTracks?.[b+'|'+a]?.slice().reverse()
+ if(!path)return []
+ paths.push(path)
+ }
+ return paths
+ },
+ busSection(plan){
+ const shape=this.busTracks?.[plan.key]
+ if(!shape)return null
+ const stops=plan.pts.slice(1,-1)
+ // 將依序的站牌投影至同方向市府軌跡，避免跨越迴圈截錯段。
+ let cursor=0,first,last
+ for(const stop of stops){
+ let best=Infinity,match=null
+ for(let i=Math.floor(cursor);i<shape.length-1;i++){
+ const a=shape[i],b=shape[i+1],dy=b[0]-a[0],dx=(b[1]-a[1])*.91
+ let f=((stop[1]-a[0])*dy+(stop[2]-a[1])*.91*dx)/(dx*dx+dy*dy||1)
+ f=Math.max(0,Math.min(1,f))
+ if(i+f<cursor)continue
+ const point=[a[0]+dy*f,a[1]+(b[1]-a[1])*f]
+ const gap=this.dist(stop,['',...point])
+ if(gap<best){best=gap;match={point,index:i+f}}
+ }
+ if(best>145||!match)return null
+ if(!first)first=match
+ cursor=match.index;last=match
+ }
+ if(last.index<=first.index)return null
+ return [first.point,...shape.slice(Math.floor(first.index)+1,Math.ceil(last.index)),last.point]
+ },
+ findPaths(){
+ const id=this.pathKey
+ this.pathError=false
+ if(!id||this.dead)return
+ if(!this.router){
+ try{
+ this.router=new Worker('/planb-routes/route-worker.js')
+ this.router.onmessage=({data})=>{
+ if(this.dead||data.id!==this.pathKey)return
+ this.pathError=!!data.error
+ this.routeResult=Object.freeze(data)
+ this.draw()
+ this.frameRoute()
+ }
+ this.router.onerror=()=>{this.pathError=true;this.draw()}
+ }catch{this.pathError=true;return}
+ }
+ this.router.postMessage({id,legs:JSON.parse(id).flatMap(x=>x[1])})
+ },
+ frameRoute(){
+ if(this.tab!==1||!this.map||!this.chosen.sections?.length)return
+ const pts=this.chosen.sections.flatMap(s=>s.points)
+ this.map.stop();this.map.fitBounds([...pts,this.ll(this.a),this.ll(this.b)],{animate:false,maxZoom:16,paddingTopLeft:this.wide?[425,65]:[32,this.collapsed?126:Math.min(innerHeight-140,Math.floor(innerHeight*.64)+80)],paddingBottomRight:[45,80]})
+ },
+ chooseRoute(id){
+ this.choice=id
+ if(!this.wide)this.collapsed=true
+ this.$nextTick(()=>{this.draw();this.frameRoute()})
+ },
+ paintRoute(L,g){
+ for(const {points,mode} of this.chosen.sections||[]){
+ if(points.length<2)continue
+ const color=({1:'#78522b',2:'#007961',4:'#164998',8:'#672897',16:'#0466c2',32:'#b42757'})[mode]
+ L.polyline(points,{color:'#fff',weight:8,opacity:.93,interactive:false}).addTo(g)
+ L.polyline(points,{color,weight:5,dashArray:mode===1?'3 6':null,interactive:false}).addTo(g)
+ }
+ },
  async baseMap(m,L){
  const credit='© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors © <a href="https://carto.com/attributions">CARTO</a>'
  const raster=L.tileLayer('https://basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',{maxZoom:19,attribution:credit})
@@ -473,22 +623,24 @@ module.exports={
  let moving=[]
  for(let r of d.routes){
  if(r.path.length<2)continue
- let pts=r.path.map(v=>this.ll(v)),active=!this.focusItem?.path||this.focusItem.name===r.name
- L.polyline(pts,{color:r.color,opacity:active?.76:.16,weight:active?6:3}).on('click',()=>this.inspectRow(r)).addTo(g)
+ let sections=this.railSections(r.path)
+ if(!sections.length)continue
+ let pts=sections[0],active=!this.focusItem?.path||this.focusItem.name===r.name
+ L.polyline(sections,{color:r.color,opacity:active?.76:.16,weight:active?6:3}).on('click',()=>this.inspectRow(r)).addTo(g)
  if(active)for(let i=0;i<r.amount;i++){
  let dot=L.circleMarker(pts[0],{radius:5,color:r.color,weight:2,fillColor:'#fffbea',fillOpacity:1,interactive:false}).addTo(g)
- moving.push([dot,pts,i,r.amount])}}
- const advance=()=>{for(let [dot,pts,i,count] of moving){
- let a=pts.length-1,x=(i/count*2*a+Date.now()/120000)%(2*a)
+ moving.push([dot,sections,i,r.amount])}}
+ const advance=()=>{for(let [dot,sections,i,count] of moving){
+ let a=sections.length,x=(i/count*2*a+Date.now()/120000)%(2*a)
  if(x>a)x=2*a-x
- let j=Math.min(a-1,Math.floor(x)),w=x-j
+ let segment=Math.min(a-1,Math.floor(x)),pts=sections[segment],pos=(x-segment)*(pts.length-1),j=Math.min(pts.length-2,Math.floor(pos)),w=pos-j
  dot.setLatLng(pts[j].map((v,k)=>v*(1-w)+pts[j+1][k]*w))}}
  advance();if(!matchMedia('(prefers-reduced-motion: reduce)').matches)this.trainTimer=setInterval(advance,500)
  }
  if(tab===3&&this.focusItem){
  for(let [id,path] of Object.entries(this.net.stops)){
  if(this.net.routes[id.split(':')[0]]!==this.focusItem.name)continue
- L.polyline(path.map(s=>[s[3],s[4]]),{color:'#196990',weight:4,opacity:.7,interactive:false}).addTo(g)}}
+ if(this.busTracks?.[id])L.polyline(this.busTracks[id],{color:'#196990',weight:4,opacity:.7,interactive:false}).addTo(g)}}
  for(const r of d.items){
  let mark
  if(tab===7){
@@ -569,8 +721,14 @@ module.exports={
  this.select([...this.pt(r),(r[6]===1?'借 '+(r[4]??'—')+' 輛 · 還 '+(r[5]??'—')+' 格':'暫停或未知')+(h?' · 地形 '+(h[0]??'—')+' m ／ '+(h[1]??'—')+'°':'')])
  this.map?.setView([r[2],r[3]],16)},
  fit(){this.routeNote='';this.draw();this.map?.fitBounds([this.ll(this.a),this.ll(this.b)],{paddingTopLeft:this.wide?[Math.min(435,innerWidth*.48),60]:[38,this.collapsed?110:this.tab===1?Math.min(innerHeight-140,Math.floor(innerHeight*.64)+80):Math.floor(innerHeight*.46)],paddingBottomRight:this.wide?[this.tab===1?55:Math.min(355,innerWidth*.32),65]:[38,90],maxZoom:15})},
- busPath(r){let pts=this.net.stops[r.key].filter(s=>s[0]>=r.start[0]&&s[0]<=r.end[0]).map(s=>[s[3],s[4]])
- this.draw();this.L.polyline(pts,{color:'#146e85',weight:4,dashArray:'5 6'}).addTo(this.group);this.map.fitBounds(pts,{padding:[50,50]});this.notice=r.name+' · '+pts.length+' 站，站序示意';this.open=false},
+ busPath(r){
+ const pts=this.busTracks?.[r.key]
+ if(!pts){this.notice='此方向無對應軌跡';return}
+ this.draw()
+ this.L.polyline(pts,{color:'#146e85',weight:4}).addTo(this.group)
+ this.map.fitBounds(pts,{padding:[50,50]})
+ this.open=false
+ },
  async weather(){try{let c=this.map.getCenter();let res=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+c.lat.toFixed(3)+'&longitude='+c.lng.toFixed(3)+'&current=temperature_2m,precipitation,wind_speed_10m&timezone=Asia%2FTaipei')
  let q=(await res.json()).current;this.sky=q.time+' · '+q.temperature_2m+'°C · '+q.precipitation+' mm · '+q.wind_speed_10m+' km/h · Open-Meteo 模式估計'+(q.precipitation>0?' · 有降水，建議比較公車':'')
  }catch{this.sky='天氣暫時無法取得'}},
@@ -579,7 +737,7 @@ module.exports={
  const point=(p,color,size,text,choose)=>{
  if(!view.contains(p))return
  const tip=document.createElement('span');tip.textContent=text
- const marker=L.circleMarker(p,{radius:size,color:'#fff',weight:1,fillColor:color,fillOpacity:.9,bubblingMouseEvents:false}).addTo(g)
+ const marker=L.circleMarker(p,{radius:zoom<14?size*.59:size,color:'#fff',weight:zoom<14?.4:1,fillColor:color,fillOpacity:zoom<14?.52:.9,bubblingMouseEvents:false}).addTo(g)
  marker.bindTooltip(tip,{direction:'top',offset:[0,-4]})
  if(choose)marker.on('click',choose)
  }
@@ -587,7 +745,8 @@ module.exports={
  if(this.show.metro){
  this.metroLines.forEach(([name,stations],i)=>{
  const path=stations.split(' ').map(s=>this.net.metro.find(p=>p[0]===s)).filter(Boolean)
- if(path.length>1)L.polyline(path.map(p=>this.ll(p)),{color:['#aa6b22','#095da7','#d82c4b','#f184a3','#12825c','#f78920'][i],weight:3,opacity:.65,interactive:false}).addTo(g)
+ const track=this.railSections(path)
+ if(track.length)L.polyline(track,{color:['#aa6b22','#095da7','#d82c4b','#f184a3','#12825c','#f78920'][i],weight:3,opacity:.65,interactive:false}).addTo(g)
  })}
  if(this.show.bike)for(const r of this.rows){
  const p=this.pt(r),qty=r[6]===1?r[4]:null
@@ -619,13 +778,14 @@ module.exports={
  for(let [p,label,col] of [[this.a,'A','#ad7010'],[this.b,'B','#056f83']]){
  L.circle(this.ll(p),{radius:this.radius,color:col,weight:1,fillOpacity:.08,interactive:false}).addTo(g)
  L.marker(this.ll(p),{icon:L.divIcon({className:'pb-pin',html:label,iconSize:[30,30]})}).addTo(g)}
- if(this.tab===1){let pts=this.chosen.pts.map(v=>this.ll(v))
+ if(this.tab===1){
  if([1,3,4,5].includes(this.chosen.id))for(let p of [this.chosen.pts[1],this.chosen.pts.at(-2)])dot(this.ll(p),'#ffcc42',8,()=>{this.notice=p[0]})
- L.polyline(pts,{color:'#056583',weight:4,dashArray:'6 6',interactive:false}).addTo(g)}
+ this.paintRoute(L,g)}
  if(this.tab===1&&this.chosen.id===0&&this.options.pair)for(let v of this.options.pair)dot([v.row[2],v.row[3]],'#fc4',10,()=>this.station(v.row))}
  }
  },
  async mounted(){
+ this.loadLines()
  this.tab=+this.mode.split(':')[0];this.demo=this.mode.endsWith(':1');this.gen=0
  try{this.saved=JSON.parse(localStorage.getItem('pb-trips')||'[]')}catch{}
  this.size=()=>{this.wide=innerWidth>820;this.map?.invalidateSize();if(this.map&&this.tab===1)this.fit()}
@@ -642,11 +802,11 @@ module.exports={
  this.group=L.layerGroup().addTo(m)
  m.on('moveend',()=>{if(this.tab===1)this.draw()})
  m.on('click',e=>{if(this.atlas)return;this.search='';let p=['地圖選點',e.latlng.lat,e.latlng.lng];if([1,3].includes(this.tab))this.setPoint(p,this.pick);else this.select([...p,p[1].toFixed(5)+', '+p[2].toFixed(5)])})
- if(this.tab===1)this.fit();else this.draw();setTimeout(()=>this.map?.invalidateSize(),300)
+ if(this.tab===1){this.fit();this.frameRoute()}else this.draw();setTimeout(()=>this.map?.invalidateSize(),300)
  }catch(e){console.error(e);this.notice='底圖載入失敗，請重新整理'}
  },
- beforeUnmount(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.dropBase?.();this.map?.remove();this.map=null},
- beforeDestroy(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.dropBase?.();this.map?.remove();this.map=null}
+ beforeUnmount(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.router?.terminate();this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.dropBase?.();this.map?.remove();this.map=null},
+ beforeDestroy(){clearTimeout(this.rainTimer);clearInterval(this.trainTimer);this.router?.terminate();this.dead=true;clearInterval(this.wx);clearInterval(this.timer);window.removeEventListener('resize',this.size);this.dropBase?.();this.map?.remove();this.map=null}
 }
 </script>
 <style>
@@ -821,4 +981,6 @@ module.exports={
 .tripkey span:nth-child(2):before{background:#2173c4}
 .tripkey span:nth-child(3):before{background:#e09b17}
 .tripkey span:nth-child(4):before{background:#46295c}
+.city .simple.fold{width:min(300px,calc(100% - 20px));padding:10px 12px}
+.city .routeSummary{text-align:left;font-weight:600;display:block;max-width:calc(100% - 24px)}
 </style>

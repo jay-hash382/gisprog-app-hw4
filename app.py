@@ -20,6 +20,14 @@ import leafmap.leafmap as leafmap
 import ipyleaflet
 import ipywidgets
 from html import escape
+from solara.server.starlette import app as server_app
+from starlette.routing import Mount
+from starlette.staticfiles import StaticFiles
+
+# 僅提供專案內獨立的公開路網目錄，避免依賴部署環境的上層資料夾。
+if not any(getattr(route, "path", "") == "/planb-routes" for route in server_app.routes):
+    server_app.routes.insert(0, Mount("/planb-routes", StaticFiles(directory=Path(__file__).with_name("public"))))
+
 
 外觀 = Path(__file__).with_name("atlas.css").read_text(encoding="utf8")
 DATA_PATH = Path(__file__).parent / "data" / "03_youbike_clean_long.csv"
